@@ -8,8 +8,11 @@ const applyTheme = (theme) => {
   else root.setAttribute('data-theme', theme);
 };
 
+const initialTheme = safeStorage.get('cs-theme', 'system') ?? 'system';
+applyTheme(initialTheme);
+
 export const useTheme = create((set) => ({
-  theme: safeStorage.get('cs-theme', 'system') ?? 'system',
+  theme: initialTheme,
   setTheme(theme) {
     applyTheme(theme);
     // Remembering a choice the user explicitly made is strictly necessary storage.

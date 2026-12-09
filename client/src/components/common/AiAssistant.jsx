@@ -1,26 +1,42 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Bot, Send, Sparkles, X } from 'lucide-react';
+import { Bot, RotateCcw, Send, Sparkles, X } from 'lucide-react';
 import { aiApi } from '../../services/api';
 import { getErrorMessage } from '../../lib/http';
+import { safeStorage } from '../../lib/storage';
+import { useAuth } from '../../store/auth.store';
 import { useFocusTrap } from '../../hooks';
 import { IconButton, Badge } from '../ui';
 
 const STARTERS = ['How do I make my resume ATS-friendly?', 'Which career suits a B.Com student?', 'How should I prepare for placements?', 'I feel stressed about exams'];
 const SOURCE_LABEL = { ai: 'AI', cache: 'AI · cached', rules: 'Built-in guide' };
+const GREETING = {
+  role: 'assistant',
+  content: "Hi! I'm Saathi, your career companion. Ask me about career paths, resumes, internships, interviews or staying balanced.",
+  source: 'rules',
+};
 
 /** "Ask Saathi" — AI career counsellor panel with automatic offline fallback. */
 export function AiAssistant({ onClose }) {
-  const [messages, setMessages] = useState([
-    { role: 'assistant', content: "Hi! I'm Saathi, your career companion. Ask me about career paths, resumes, internships, interviews or staying balanced.", source: 'rules' },
-  ]);
+  const userId = useAuth((s) => s.user?._id || 'anon');
+  const historyKey = `cs-ai-history-${userId}`;
+  const [messages, setMessages] = useState(() => {
+    const saved = safeStorage.get(historyKey, null);
+    return Array.isArray(saved) && saved.length ? saved : [GREETING];
+  });
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const ref = useFocusTrap(true, onClose);
   const endRef = useRef(null);
   const { data: quota, refetch } = useQuery({ queryKey: ['ai-quota'], queryFn: aiApi.quota });
 
-  useEffect(() => endRef.current?.scrollIntoView({ behavior: 'smooth' }), [messages, busy]);
+  useEffect(() => {
+    safeStorage.set(historyKey, messages.slice(-30));
+  }, [historyKey, messages]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, busy]);
 
   const send = async (text) => {
     const message = text.trim();
@@ -57,6 +73,16 @@ export function AiAssistant({ onClose }) {
           <div className="bold">Ask Saathi</div>
           <div className="xs muted">{q?.enabled ? `${q.remaining} of ${q.limit} AI answers left today · unlimited built-in tips` : 'Built-in career guide'}</div>
         </div>
+        {messages.length > 1 && (
+          <IconButton
+            icon={RotateCcw}
+            label="Clear chat"
+            onClick={() => {
+              safeStorage.remove(historyKey);
+              setMessages([GREETING]);
+            }}
+          />
+        )}
         <IconButton icon={X} label="Close assistant" onClick={onClose} />
       </header>
       <div className="chat-messages" aria-live="polite">

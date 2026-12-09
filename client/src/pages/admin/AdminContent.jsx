@@ -2,26 +2,130 @@ import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Archive, Briefcase, Compass, Download, Eye, EyeOff, FileText, Hash, Megaphone, MessagesSquare, Pencil, Plus, RotateCcw, Send, Trash2, Upload } from 'lucide-react';
+import { Archive, ArrowDown, ArrowUp, Briefcase, Compass, Download, Eye, EyeOff, FileText, Hash, Megaphone, MessagesSquare, Pencil, Plus, RotateCcw, Send, Trash2, Upload } from 'lucide-react';
 import { adminApi, communityApi, roadmapApi } from '../../services/api';
 import { getErrorMessage } from '../../lib/http';
 import { fmtDate } from '../../lib/format';
 import { PageTitle } from '../../components/common/PageTitle';
-import { Alert, Badge, Button, Checkbox, ConfirmDialog, EmptyState, ErrorState, Modal, SelectField, Spinner, Tabs, TextAreaField, TextField } from '../../components/ui';
+import { Alert, Badge, Button, Checkbox, ConfirmDialog, EmptyState, ErrorState, IconButton, Modal, SelectField, Spinner, Switch, Tabs, TextAreaField, TextField } from '../../components/ui';
 import { OpportunitiesManager } from '../shared/OpportunitiesManager';
-import { BULK_TEMPLATE, CATEGORIES, SINGLE_TEMPLATE, downloadText, formatRoadmap, parseBulk, parseRoadmapText } from '../../lib/roadmapText';
+import { BULK_TEMPLATE, CATEGORIES, SINGLE_TEMPLATE, downloadText, formatRoadmap, parseBulk, parseRoadmapText, slugify } from '../../lib/roadmapText';
 
-const EDITABLE = ['title', 'slug', 'category', 'summary', 'description', 'icon', 'duration', 'suitableFor', 'roles', 'skills', 'keywords', 'careerKit', 'phases', 'isPublished'];
+const RESOURCE_TYPES = ['course', 'doc', 'video', 'practice', 'book', 'community', 'tool'];
 
-const FORMAT_HELP = `Title: Roadmap name
-Category: ${CATEGORIES.join(' | ')}
-Duration / Summary / Roles / Skills / Keywords: free text (lists are comma-separated)
-Kit: shortKey | Checklist item        (optional career-kit items)
+const splitCsv = (v = '') => String(v).split(',').map((s) => s.trim()).filter(Boolean);
 
-## Phase title | 4 weeks
-- Step title | Short description
-- Project: name | Description | project
-  + Resource title | https://link | course`;
+function toFormState(r) {
+  if (!r) {
+    return {
+      title: '',
+      slug: '',
+      category: CATEGORIES[0],
+      icon: 'Compass',
+      duration: '',
+      summary: '',
+      description: '',
+      rolesText: '',
+      skillsText: '',
+      keywordsText: '',
+      suitableForText: '',
+      careerKit: [],
+      phases: [{ title: 'Foundations', duration: '4 weeks', steps: [{ key: '', title: '', description: '', isProject: false, resources: [] }] }],
+      isPublished: true,
+    };
+  }
+  return {
+    title: r.title || '',
+    slug: r.slug || '',
+    category: CATEGORIES.includes(r.category) ? r.category : CATEGORIES[0],
+    icon: r.icon || 'Compass',
+    duration: r.duration || '',
+    summary: r.summary || '',
+    description: r.description || '',
+    rolesText: (r.roles || []).join(', '),
+    skillsText: (r.skills || []).join(', '),
+    keywordsText: (r.keywords || []).join(', '),
+    suitableForText: (r.suitableFor || []).join(', '),
+    careerKit: (r.careerKit || []).map((k) => ({ key: k.key || '', label: k.label || '' })),
+    phases: (r.phases || []).map((p) => ({
+      title: p.title || '',
+      duration: p.duration || '',
+      steps: (p.steps || []).map((s) => ({
+        key: s.key || '',
+        title: s.title || '',
+        description: s.description || '',
+        isProject: Boolean(s.isProject),
+        resources: (s.resources || []).map((res) => ({ title: res.title || '', url: res.url || '', type: res.type || 'course' })),
+      })),
+    })),
+    isPublished: r.isPublished !== false,
+  };
+}
+
+function buildPayload(form) {
+  const usedKeys = new Set();
+  const phases = (form.phases || []).map((p, pi) => ({
+    title: p.title.trim(),
+    duration: p.duration.trim(),
+    steps: (p.steps || []).map((s, si) => {
+      const base = (s.key && /^[a-z0-9-]{2,80}$/.test(s.key) ? s.key : slugify(s.title)) || `step-${pi + 1}-${si + 1}`;
+      let key = base;
+      for (let i = 2; usedKeys.has(key); i += 1) key = `${base}-${i}`.slice(0, 80);
+      usedKeys.add(key);
+      return {
+        key,
+        title: s.title.trim(),
+        description: s.description.trim(),
+        isProject: Boolean(s.isProject),
+        resources: (s.resources || [])
+          .filter((r) => r.title.trim() || r.url.trim())
+          .map((r) => ({ title: r.title.trim(), url: r.url.trim(), type: RESOURCE_TYPES.includes(r.type) ? r.type : 'course', free: true })),
+      };
+    }),
+  }));
+
+  const payload = {
+    title: form.title.trim(),
+    category: form.category,
+    icon: form.icon.trim() || 'Compass',
+    duration: form.duration.trim(),
+    summary: form.summary.trim(),
+    description: form.description.trim(),
+    roles: splitCsv(form.rolesText),
+    skills: splitCsv(form.skillsText),
+    keywords: splitCsv(form.keywordsText),
+    suitableFor: splitCsv(form.suitableForText),
+    careerKit: (form.careerKit || [])
+      .filter((k) => k.label.trim())
+      .map((k, i) => ({
+        key: (k.key.trim() || slugify(k.label).replace(/-/g, '') || `kit${i + 1}`).replace(/[^a-zA-Z0-9]/g, '').slice(0, 40),
+        label: k.label.trim(),
+      })),
+    phases,
+    isPublished: Boolean(form.isPublished),
+  };
+  if (form.slug.trim()) payload.slug = slugify(form.slug);
+  return payload;
+}
+
+function validatePayload(data) {
+  const errors = [];
+  if (!data.title || data.title.length < 3) errors.push('Title must be at least 3 characters.');
+  if (!CATEGORIES.includes(data.category)) errors.push('Select a valid category.');
+  if (!data.phases.length) errors.push('Add at least one phase.');
+  data.phases.forEach((p, pi) => {
+    if (!p.title || p.title.length < 2) errors.push(`Phase ${pi + 1} needs a title (at least 2 characters).`);
+    if (!p.steps.length) errors.push(`Phase "${p.title || pi + 1}" needs at least one step.`);
+    p.steps.forEach((s, si) => {
+      if (!s.title || s.title.length < 2) errors.push(`Phase ${pi + 1}, Step ${si + 1} needs a title.`);
+      s.resources.forEach((r, ri) => {
+        if (!r.title || !r.url) errors.push(`Phase ${pi + 1}, Step ${si + 1}, Resource ${ri + 1} needs both a title and URL.`);
+        else if (!/^https?:\/\/\S+$/i.test(r.url)) errors.push(`Resource "${r.title}" URL must start with http:// or https://`);
+      });
+    });
+  });
+  return errors;
+}
 
 const tally = (data) => ({
   phases: data.phases.length,
@@ -29,16 +133,125 @@ const tally = (data) => ({
   resources: data.phases.reduce((n, p) => n + p.steps.reduce((m, s) => m + s.resources.length, 0), 0),
 });
 
-/** Plain-text roadmap editor with live validation and an outline preview — no JSON. */
+/** User-friendly visual roadmap editor with an optional plain-text mode. */
 function RoadmapEditor({ initial, onClose }) {
   const qc = useQueryClient();
+  const [mode, setMode] = useState('visual');
+  const [form, setForm] = useState(() => toFormState(initial));
   const [text, setText] = useState(() => (initial ? formatRoadmap(initial) : SINGLE_TEMPLATE));
   const [serverErrors, setServerErrors] = useState([]);
-  const parsed = useMemo(() => parseRoadmapText(text), [text]);
-  const stats = tally(parsed.data);
+
+  const visualPayload = useMemo(() => buildPayload(form), [form]);
+  const visualErrors = useMemo(() => validatePayload(visualPayload), [visualPayload]);
+  const textParsed = useMemo(() => parseRoadmapText(text), [text]);
+
+  const activeData = mode === 'visual' ? visualPayload : textParsed.data;
+  const activeErrors = mode === 'visual' ? visualErrors : textParsed.errors;
+  const stats = tally(activeData);
+
+  const switchMode = (next) => {
+    if (next === mode) return;
+    setServerErrors([]);
+    if (next === 'text') {
+      setText(formatRoadmap(visualPayload));
+    } else if (textParsed.errors.length === 0) {
+      setForm(toFormState(textParsed.data));
+    }
+    setMode(next);
+  };
+
+  const setField = (k, v) => {
+    setServerErrors([]);
+    setForm((f) => ({ ...f, [k]: v }));
+  };
+
+  const updatePhase = (pi, patch) =>
+    setForm((f) => ({ ...f, phases: f.phases.map((p, i) => (i === pi ? { ...p, ...patch } : p)) }));
+
+  const movePhase = (pi, dir) =>
+    setForm((f) => {
+      const next = [...f.phases];
+      const target = pi + dir;
+      if (target < 0 || target >= next.length) return f;
+      [next[pi], next[target]] = [next[target], next[pi]];
+      return { ...f, phases: next };
+    });
+
+  const removePhase = (pi) =>
+    setForm((f) => ({ ...f, phases: f.phases.filter((_, i) => i !== pi) }));
+
+  const addPhase = () =>
+    setForm((f) => ({
+      ...f,
+      phases: [...f.phases, { title: '', duration: '', steps: [{ key: '', title: '', description: '', isProject: false, resources: [] }] }],
+    }));
+
+  const updateStep = (pi, si, patch) =>
+    setForm((f) => ({
+      ...f,
+      phases: f.phases.map((p, i) =>
+        i === pi ? { ...p, steps: p.steps.map((s, j) => (j === si ? { ...s, ...patch } : s)) } : p,
+      ),
+    }));
+
+  const addStep = (pi) =>
+    setForm((f) => ({
+      ...f,
+      phases: f.phases.map((p, i) =>
+        i === pi ? { ...p, steps: [...p.steps, { key: '', title: '', description: '', isProject: false, resources: [] }] } : p,
+      ),
+    }));
+
+  const removeStep = (pi, si) =>
+    setForm((f) => ({
+      ...f,
+      phases: f.phases.map((p, i) => (i === pi ? { ...p, steps: p.steps.filter((_, j) => j !== si) } : p)),
+    }));
+
+  const addResource = (pi, si) =>
+    setForm((f) => ({
+      ...f,
+      phases: f.phases.map((p, i) =>
+        i === pi
+          ? {
+              ...p,
+              steps: p.steps.map((s, j) =>
+                j === si ? { ...s, resources: [...s.resources, { title: '', url: '', type: 'course' }] } : s,
+              ),
+            }
+          : p,
+      ),
+    }));
+
+  const updateResource = (pi, si, ri, patch) =>
+    setForm((f) => ({
+      ...f,
+      phases: f.phases.map((p, i) =>
+        i === pi
+          ? {
+              ...p,
+              steps: p.steps.map((s, j) =>
+                j === si
+                  ? { ...s, resources: s.resources.map((r, k) => (k === ri ? { ...r, ...patch } : r)) }
+                  : s,
+              ),
+            }
+          : p,
+      ),
+    }));
+
+  const removeResource = (pi, si, ri) =>
+    setForm((f) => ({
+      ...f,
+      phases: f.phases.map((p, i) =>
+        i === pi
+          ? { ...p, steps: p.steps.map((s, j) => (j === si ? { ...s, resources: s.resources.filter((_, k) => k !== ri) } : s)) }
+          : p,
+      ),
+    }));
 
   const save = useMutation({
-    mutationFn: () => (initial ? roadmapApi.adminUpdate(initial._id, parsed.data) : roadmapApi.adminCreate(parsed.data)),
+    mutationFn: () => (initial ? roadmapApi.adminUpdate(initial._id, activeData) : roadmapApi.adminCreate(activeData)),
     onSuccess: (res) => {
       toast.success(res.message);
       qc.invalidateQueries({ queryKey: ['roadmaps'] });
@@ -59,56 +272,223 @@ function RoadmapEditor({ initial, onClose }) {
       title={initial ? `Edit roadmap: ${initial.title}` : 'New roadmap'}
       footer={
         <>
-          <Button icon={Download} onClick={() => downloadText('roadmap-template.txt', SINGLE_TEMPLATE)}>Download template</Button>
+          <span className="small muted">
+            {stats.phases} phase{stats.phases !== 1 ? 's' : ''} · {stats.steps} step{stats.steps !== 1 ? 's' : ''} · {stats.resources} link{stats.resources !== 1 ? 's' : ''}
+          </span>
           <span className="flex-1" />
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" loading={save.isPending} disabled={parsed.errors.length > 0} onClick={() => save.mutate()}>
+          <Button variant="primary" loading={save.isPending} disabled={activeErrors.length > 0} onClick={() => save.mutate()}>
             {initial ? 'Save changes' : 'Create roadmap'}
           </Button>
         </>
       }
     >
-      <div className="grid-2 grid-top" style={{ gap: 20 }}>
-        <div className="stack" style={{ '--gap': '10px' }}>
-          <label htmlFor="rm-text" className="label">Roadmap text</label>
-          <textarea id="rm-text" className="textarea" spellCheck={false} value={text} onChange={(e) => (setText(e.target.value), setServerErrors([]))} style={{ minHeight: 440, fontFamily: 'var(--font-mono)', fontSize: 12.5, lineHeight: 1.55 }} />
-          <details className="small">
-            <summary style={{ cursor: 'pointer', fontWeight: 600 }}>How to write it</summary>
-            <pre className="small muted" style={{ whiteSpace: 'pre-wrap', margin: '8px 0 0' }}>{FORMAT_HELP}</pre>
-            <p className="xs muted mb-0">Step progress is tracked by step name, so avoid renaming steps of roadmaps students already follow.</p>
-          </details>
+      <div className="stack" style={{ '--gap': '16px' }}>
+        <div className="row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <Tabs
+            tabs={[
+              { id: 'visual', label: 'Visual editor' },
+              { id: 'text', label: 'Plain text' },
+            ]}
+            value={mode}
+            onChange={switchMode}
+          />
+          {mode === 'text' && (
+            <Button size="sm" icon={Download} onClick={() => downloadText('roadmap-template.txt', SINGLE_TEMPLATE)}>
+              Download template
+            </Button>
+          )}
         </div>
-        <div className="stack" style={{ '--gap': '12px' }}>
-          {parsed.errors.length > 0 ? (
-            <Alert type="error" title={`${parsed.errors.length} thing${parsed.errors.length > 1 ? 's' : ''} to fix`}>
-              <ul style={{ margin: 0, paddingLeft: 18 }}>{parsed.errors.map((e) => <li key={e} className="small">{e}</li>)}</ul>
-            </Alert>
-          ) : (
-            <Alert type="success" title="Looks good">{stats.phases} phases · {stats.steps} steps · {stats.resources} resources</Alert>
-          )}
-          {parsed.warnings.length > 0 && (
-            <Alert type="warning"><ul style={{ margin: 0, paddingLeft: 18 }}>{parsed.warnings.map((w) => <li key={w} className="small">{w}</li>)}</ul></Alert>
-          )}
-          {serverErrors.length > 0 && (
-            <Alert type="error" title="The server rejected some fields">
-              <ul style={{ margin: 0, paddingLeft: 18 }}>{serverErrors.slice(0, 6).map((e, i) => <li key={i} className="small">{e.field}: {e.message}</li>)}</ul>
-            </Alert>
-          )}
-          <div className="card" style={{ padding: 14, maxHeight: 340, overflow: 'auto' }} aria-label="Preview">
-            <div className="bold">{parsed.data.title || 'Untitled roadmap'}</div>
-            <div className="xs muted mb-1">{[parsed.data.category, parsed.data.duration].filter(Boolean).join(' · ')}</div>
-            {parsed.data.phases.map((p, i) => (
-              <div key={i} className="mt-1">
-                <div className="small bold">Phase {i + 1}: {p.title} <span className="muted">{p.duration && `· ${p.duration}`}</span></div>
-                <ul className="small muted" style={{ margin: '2px 0 0', paddingLeft: 18 }}>
-                  {p.steps.map((s) => (
-                    <li key={s.key}>{s.title}{s.isProject ? ' 🛠' : ''}{s.resources.length ? ` — ${s.resources.length} link${s.resources.length > 1 ? 's' : ''}` : ''}</li>
-                  ))}
-                </ul>
-              </div>
-            ))}
+
+        {activeErrors.length > 0 && (
+          <Alert type="error" title={`${activeErrors.length} thing${activeErrors.length > 1 ? 's' : ''} to fix`}>
+            <ul style={{ margin: 0, paddingLeft: 18 }}>
+              {activeErrors.slice(0, 6).map((e) => (
+                <li key={e} className="small">{e}</li>
+              ))}
+            </ul>
+          </Alert>
+        )}
+
+        {serverErrors.length > 0 && (
+          <Alert type="error" title="The server rejected some fields">
+            <ul style={{ margin: 0, paddingLeft: 18 }}>
+              {serverErrors.slice(0, 6).map((e, i) => (
+                <li key={i} className="small">{e.field}: {e.message}</li>
+              ))}
+            </ul>
+          </Alert>
+        )}
+
+        {mode === 'text' ? (
+          <div className="stack" style={{ '--gap': '10px' }}>
+            <textarea
+              id="rm-text"
+              className="textarea"
+              spellCheck={false}
+              value={text}
+              onChange={(e) => (setText(e.target.value), setServerErrors([]))}
+              style={{ minHeight: 420, fontFamily: 'var(--font-mono)', fontSize: 12.5, lineHeight: 1.55 }}
+            />
           </div>
-        </div>
+        ) : (
+          <div className="stack" style={{ '--gap': '18px' }}>
+            <div className="card" style={{ padding: 16 }}>
+              <div className="bold mb-2">Basic details</div>
+              <div className="grid-2" style={{ gap: 12 }}>
+                <TextField label="Roadmap title" required placeholder="e.g. Digital Marketing" value={form.title} onChange={(e) => setField('title', e.target.value)} />
+                <SelectField label="Category" required options={CATEGORIES} value={form.category} onChange={(e) => setField('category', e.target.value)} />
+                <TextField label="Duration" placeholder="e.g. 4–6 months" value={form.duration} onChange={(e) => setField('duration', e.target.value)} />
+                <TextField label="URL slug (optional)" placeholder="auto-generated from title" value={form.slug} onChange={(e) => setField('slug', e.target.value)} />
+              </div>
+              <div className="mt-2">
+                <TextAreaField label="Short summary" rows={2} placeholder="One or two sentences shown on the roadmap card" value={form.summary} onChange={(e) => setField('summary', e.target.value)} />
+              </div>
+              <div className="mt-2">
+                <Switch label="Published" description="Visible to students in the roadmap library" checked={form.isPublished} onChange={(v) => setField('isPublished', v)} />
+              </div>
+            </div>
+
+            <div className="card" style={{ padding: 16 }}>
+              <div className="bold mb-2">Audience, skills & tags</div>
+              <div className="grid-2" style={{ gap: 12 }}>
+                <TextField label="Target roles" hint="Comma-separated" placeholder="SEO Analyst, Social Media Manager" value={form.rolesText} onChange={(e) => setField('rolesText', e.target.value)} />
+                <TextField label="Skills covered" hint="Comma-separated" placeholder="SEO, Google Ads, Analytics" value={form.skillsText} onChange={(e) => setField('skillsText', e.target.value)} />
+                <TextField label="Suitable for" hint="Comma-separated" placeholder="Any graduate, BBA, B.Com" value={form.suitableForText} onChange={(e) => setField('suitableForText', e.target.value)} />
+                <TextField label="Search keywords" hint="Comma-separated" placeholder="marketing, seo, ads" value={form.keywordsText} onChange={(e) => setField('keywordsText', e.target.value)} />
+              </div>
+            </div>
+
+            <div className="card" style={{ padding: 16 }}>
+              <div className="row-between mb-2">
+                <div>
+                  <div className="bold">Career kit checklist</div>
+                  <div className="xs muted">Optional portfolio or certification items students tick off</div>
+                </div>
+                <Button size="sm" icon={Plus} onClick={() => setField('careerKit', [...form.careerKit, { key: '', label: '' }])}>
+                  Add item
+                </Button>
+              </div>
+              {form.careerKit.length === 0 ? (
+                <p className="small muted mb-0">No checklist items yet.</p>
+              ) : (
+                <div className="stack" style={{ '--gap': '8px' }}>
+                  {form.careerKit.map((k, ki) => (
+                    <div key={ki} className="row" style={{ gap: 8, alignItems: 'flex-end' }}>
+                      <div style={{ flex: 2 }}>
+                        <TextField
+                          label={ki === 0 ? 'Checklist item' : undefined}
+                          placeholder="e.g. Portfolio: one real campaign with measurable results"
+                          value={k.label}
+                          onChange={(e) =>
+                            setField(
+                              'careerKit',
+                              form.careerKit.map((item, idx) => (idx === ki ? { ...item, label: e.target.value } : item)),
+                            )
+                          }
+                        />
+                      </div>
+                      <IconButton
+                        icon={Trash2}
+                        label="Remove checklist item"
+                        onClick={() => setField('careerKit', form.careerKit.filter((_, idx) => idx !== ki))}
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="stack" style={{ '--gap': '12px' }}>
+              <div className="row-between">
+                <div>
+                  <div className="bold">Phases & steps</div>
+                  <div className="xs muted">Progress is tracked by step key, so avoid deleting steps students already follow.</div>
+                </div>
+                <Button size="sm" variant="primary" icon={Plus} onClick={addPhase}>
+                  Add phase
+                </Button>
+              </div>
+
+              {form.phases.map((p, pi) => (
+                <div key={pi} className="card" style={{ padding: 16 }}>
+                  <div className="row-between mb-2" style={{ gap: 8 }}>
+                    <Badge tone="accent">Phase {pi + 1}</Badge>
+                    <div className="row" style={{ gap: 4 }}>
+                      <IconButton icon={ArrowUp} label="Move phase up" disabled={pi === 0} onClick={() => movePhase(pi, -1)} />
+                      <IconButton icon={ArrowDown} label="Move phase down" disabled={pi === form.phases.length - 1} onClick={() => movePhase(pi, 1)} />
+                      <IconButton icon={Trash2} label="Remove phase" disabled={form.phases.length <= 1} onClick={() => removePhase(pi)} />
+                    </div>
+                  </div>
+                  <div className="grid-2 mb-2" style={{ gap: 12 }}>
+                    <TextField label="Phase title" required placeholder="e.g. Marketing foundations" value={p.title} onChange={(e) => updatePhase(pi, { title: e.target.value })} />
+                    <TextField label="Duration" placeholder="e.g. 4 weeks" value={p.duration} onChange={(e) => updatePhase(pi, { duration: e.target.value })} />
+                  </div>
+
+                  <div className="stack" style={{ '--gap': '10px' }}>
+                    {p.steps.map((s, si) => (
+                      <div key={si} style={{ padding: 12, borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+                        <div className="row-between mb-1">
+                          <span className="xs bold muted">Step {si + 1}</span>
+                          <IconButton icon={Trash2} label="Remove step" disabled={p.steps.length <= 1} onClick={() => removeStep(pi, si)} />
+                        </div>
+                        <div className="grid-2" style={{ gap: 10 }}>
+                          <TextField label="Step title" required placeholder="e.g. SEO fundamentals" value={s.title} onChange={(e) => updateStep(pi, si, { title: e.target.value })} />
+                          <TextField label="Description" placeholder="Short summary of what to learn" value={s.description} onChange={(e) => updateStep(pi, si, { description: e.target.value })} />
+                        </div>
+                        <div className="row-between mt-2" style={{ flexWrap: 'wrap', gap: 8 }}>
+                          <Checkbox label="Hands-on project step" checked={s.isProject} onChange={(e) => updateStep(pi, si, { isProject: e.target.checked })} />
+                          <Button size="sm" icon={Plus} onClick={() => addResource(pi, si)}>
+                            Add link
+                          </Button>
+                        </div>
+
+                        {s.resources.length > 0 && (
+                          <div className="stack mt-2" style={{ '--gap': '8px' }}>
+                            {s.resources.map((r, ri) => (
+                              <div key={ri} className="row" style={{ gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                                <div style={{ flex: '2 1 160px' }}>
+                                  <TextField
+                                    label={ri === 0 ? 'Link title' : undefined}
+                                    placeholder="e.g. HubSpot Academy"
+                                    value={r.title}
+                                    onChange={(e) => updateResource(pi, si, ri, { title: e.target.value })}
+                                  />
+                                </div>
+                                <div style={{ flex: '3 1 220px' }}>
+                                  <TextField
+                                    label={ri === 0 ? 'URL' : undefined}
+                                    placeholder="https://..."
+                                    value={r.url}
+                                    onChange={(e) => updateResource(pi, si, ri, { url: e.target.value })}
+                                  />
+                                </div>
+                                <div style={{ flex: '1 1 110px' }}>
+                                  <SelectField
+                                    label={ri === 0 ? 'Type' : undefined}
+                                    options={RESOURCE_TYPES}
+                                    value={r.type}
+                                    onChange={(e) => updateResource(pi, si, ri, { type: e.target.value })}
+                                  />
+                                </div>
+                                <IconButton icon={Trash2} label="Remove link" onClick={() => removeResource(pi, si, ri)} />
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                    <div>
+                      <Button size="sm" icon={Plus} onClick={() => addStep(pi)}>
+                        Add step to Phase {pi + 1}
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </Modal>
   );
