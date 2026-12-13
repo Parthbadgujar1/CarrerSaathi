@@ -45,6 +45,23 @@ export async function connectDB({ retry = true } = {}) {
   }
 }
 
+let indexesEnsured = false;
+
+/**
+ * autoIndex is disabled in production (it can block a busy primary), but that also meant the UNIQUE indexes
+ * (user email, token hashes, one-enrolment-per-roadmap ...) and the TTL cleanup indexes were never created there.
+ * createIndexes() is idempotent and only builds what is missing, so run it once per process in the background.
+ */
+export async function ensureIndexes() {
+  if (indexesEnsured) return;
+  indexesEnsured = true;
+  const results = await Promise.allSettled(mongoose.modelNames().map((name) => mongoose.model(name).createIndexes()));
+  const failed = results.map((r, i) => ({ r, name: mongoose.modelNames()[i] })).filter(({ r }) => r.status === 'rejected');
+  failed.forEach(({ r, name }) => logger.error(`Index build failed for ${name}`, { message: r.reason?.message }));
+  if (failed.length) indexesEnsured = false; // try again on the next (re)connect
+  else logger.info('Database indexes verified');
+}
+
 export function isDbReady() {
   return mongoose.connection.readyState === 1;
 }

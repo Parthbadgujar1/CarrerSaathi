@@ -1,9 +1,10 @@
 import { Server } from 'socket.io';
-import { env } from '../config/env.js';
+import { isOriginAllowed } from '../config/cors.js';
 import { logger } from '../config/logger.js';
 import { resolveUserFromToken } from '../middleware/auth.js';
 import { assertAccess, sendMessage } from '../modules/chat/chat.service.js';
 import { setIO } from './io.js';
+import { Session } from '../models/index.js';
 
 /**
  * Realtime layer (chat + notifications). It is optional by design: if it fails
@@ -13,7 +14,8 @@ import { setIO } from './io.js';
 export function initSockets(httpServer) {
   try {
     const io = new Server(httpServer, {
-      cors: { origin: env.corsOrigins, credentials: true },
+      cors: { origin: (origin, cb) => cb(null, isOriginAllowed(origin, null) || false), credentials: true },
+      allowRequest: (req, cb) => cb(null, isOriginAllowed(req.headers.origin, req.headers.host)),
       maxHttpBufferSize: 16 * 1024,
       pingInterval: 25_000,
       pingTimeout: 20_000,
@@ -22,7 +24,8 @@ export function initSockets(httpServer) {
 
     io.use(async (socket, next) => {
       try {
-        const { user } = await resolveUserFromToken(socket.handshake.auth?.token);
+        const { user, sessionId } = await resolveUserFromToken(socket.handshake.auth?.token);
+        socket.data.sessionId = sessionId;
         socket.data.user = { _id: user._id, name: user.name, role: user.role };
         next();
       } catch {
@@ -33,6 +36,13 @@ export function initSockets(httpServer) {
     io.on('connection', (socket) => {
       const user = socket.data.user;
       socket.join(`user:${user._id}`);
+
+      // A revoked session (sign-out everywhere, password change) must not keep a live realtime connection.
+      const sessionCheck = setInterval(async () => {
+        const live = await Session.exists({ _id: socket.data.sessionId, revokedAt: null, expiresAt: { $gt: new Date() } }).catch(() => true);
+        if (!live) socket.disconnect(true);
+      }, 2 * 60_000);
+      socket.on('disconnect', () => clearInterval(sessionCheck));
 
       // Simple per-socket flood control: max 10 messages per 10 seconds.
       let windowStart = Date.now();

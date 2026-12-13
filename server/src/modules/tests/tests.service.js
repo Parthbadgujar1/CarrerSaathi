@@ -1,6 +1,6 @@
 import { Attempt, Test, User } from '../../models/index.js';
 import { ROLES, USER_STATUS } from '../../config/constants.js';
-import { escapeRegex } from '../../utils/helpers.js';
+import { escapeRegex, sha256 } from '../../utils/helpers.js';
 
 export const GRACE_MS = 30_000; // tolerance for network delay when a student submits at the buzzer
 
@@ -105,6 +105,41 @@ export async function finalizeAttempt(attemptId, { answers, auto = false } = {})
     { new: true },
   );
   return res || Attempt.findById(attemptId);
+}
+
+/** Dedup key so the same AI test task is saved once and reused by all students. */
+export function testCanonicalKey(topic, difficulty) {
+  return `ai-test:${sha256(JSON.stringify({ t: String(topic || '').trim().toLowerCase(), d: difficulty })).slice(0, 32)}`;
+}
+
+/**
+ * Save an AI-generated quiz as a reusable public Test (source: 'ai') so any
+ * student with the same topic/difficulty can take it.
+ */
+export async function saveAiTestToLibrary(topic, difficulty, questions) {
+  const key = testCanonicalKey(topic, difficulty);
+  const existing = await Test.findOne({ canonicalKey: key, source: 'ai', isPublished: true }).lean();
+  if (existing) return existing;
+
+  const now = new Date();
+  const endAt = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000); // 1 year
+  return Test.create({
+    title: `${String(topic).slice(0, 120)} — ${difficulty}`,
+    description: `AI-generated practice quiz for "${topic}" (${difficulty}). Reusable by all students.`,
+    source: 'ai',
+    questions,
+    startAt: now,
+    endAt,
+    durationMinutes: Math.max(10, Math.ceil(questions.length * 1.5)),
+    passPercent: 40,
+    maxAttempts: 10,
+    shuffleQuestions: true,
+    showResults: 'immediate',
+    audience: { degrees: [], graduationYears: [], currentYears: [], colleges: [], tracks: [] },
+    status: 'published',
+    createdBy: null,
+    canonicalKey: key,
+  });
 }
 
 /** Result payload for a student. Answer review follows the test's `showResults` policy. */

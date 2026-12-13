@@ -437,6 +437,67 @@ async function main() {
   await a.req('DELETE', '/api/v1/admin/tests/' + tother.data._id);
   await a.req('DELETE', '/api/v1/admin/tests/' + tfuture.data._id);
 
+  // ---------------- review fixes (deployment, security, resilience)
+  {
+    // Visit the app through a different (but genuinely same-origin) address than CORS_ORIGINS lists.
+    const altBase = BASE.replace('localhost', '127.0.0.1');
+    const sameHost = await fetch(altBase + '/api/v1/auth/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: new URL(altBase).origin },
+      body: JSON.stringify({ email: 'nobody@careersaathi.test', password: 'Wrong-pass1' }),
+    }).catch(() => null);
+    check('same-origin request from an alternate host is not blocked by CORS', sameHost && sameHost.status !== 403, sameHost?.status);
+    const evil = await fetch(BASE + '/api/v1/auth/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'https://evil.example' },
+      body: JSON.stringify({ email: 'nobody@careersaathi.test', password: 'Wrong-pass1' }),
+    });
+    check('a foreign Origin is still rejected (403)', evil.status === 403, evil.status);
+
+    const missing = await fetch(BASE + '/assets/index-does-not-exist.js');
+    check('missing /assets file is a real 404, not index.html', missing.status === 404 && !(missing.headers.get('content-type') || '').includes('html'), missing.status);
+    const robots = await (await fetch(BASE + '/robots.txt')).text();
+    check('robots.txt points to the sitemap', /Sitemap: https?:\/\/.+\/sitemap\.xml/.test(robots), robots);
+    const sm = await fetch(BASE + '/sitemap.xml');
+    const smText = await sm.text();
+    check('sitemap.xml is XML and lists roadmaps', (sm.headers.get('content-type') || '').includes('xml') && smText.includes('<urlset') && smText.includes('/roadmaps/'), smText.slice(0, 120));
+
+    // Spreadsheet formula injection: a student's free-text fields must be neutralised in the Excel export.
+    const evilStudent = new Client();
+    const evilEmail = `formula.${Date.now()}@careersaathi.test`;
+    const reg = await evilStudent.req('POST', '/api/v1/auth/register', {
+      name: 'Formula Tester', email: evilEmail, password: 'Strong-pass1',
+      education: { level: 'UG', degree: 'B.Tech', branch: 'CSE', college: '=HYPERLINK("http://evil.example","click")', graduationYear: 2027 },
+      consents: { terms: true },
+    });
+    check('registration with a formula-like college name works', reg.status === 201, reg);
+    const exp = await a.req('POST', '/api/v1/admin/students/export', { fields: ['name', 'email', 'college'], filters: { q: evilEmail } }, { raw: true });
+    const buf = Buffer.from(await exp.arrayBuffer());
+    const ExcelJS = (await import('exceljs')).default;
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buf);
+    const cells = [];
+    wb.getWorksheet('Students')?.eachRow((row) => row.eachCell((c) => cells.push(String(c.value?.result ?? c.value ?? ''))));
+    check('export neutralises formula-like cells (no live formulas)', exp.status === 200 && cells.some((v) => v.includes('HYPERLINK')) && !cells.some((v) => v.startsWith('=')), { status: exp.status, cells: cells.slice(0, 8) });
+    // Re-importing a roadmap must keep the step keys students' progress is stored against.
+    const before = await a.req('GET', '/api/v1/roadmaps/product-management');
+    const oldStep = before.data?.roadmap?.phases?.[0]?.steps?.[0];
+    if (oldStep) {
+      const reimport = await a.req('POST', '/api/v1/roadmaps/admin/bulk', {
+        mode: 'upsert',
+        roadmaps: [{ title: 'Product Management', slug: 'product-management', category: 'Management',
+          phases: [{ title: 'Phase one', steps: [{ key: 'renamed-key-xyz', title: oldStep.title, resources: [] }] }] }],
+      });
+      const after = await a.req('GET', '/api/v1/roadmaps/product-management');
+      check('bulk re-import keeps existing step keys (progress is not orphaned)', reimport.status === 200 && after.data?.roadmap?.phases?.[0]?.steps?.[0]?.key === oldStep.key, { old: oldStep.key, now: after.data?.roadmap?.phases?.[0]?.steps?.[0]?.key });
+    }
+    const resourceBad = await a.req('POST', '/api/v1/roadmaps/admin', {
+      title: 'Injection test roadmap', category: 'Technology',
+      phases: [{ title: 'Phase one', steps: [{ key: 'step-one', title: 'Step one', resources: [{ title: 'Bad link', url: 'javascript:alert(1)' }] }] }],
+    });
+    check('roadmap resource with a javascript: URL is rejected', resourceBad.status === 400, resourceBad);
+  }
+
   console.log(`\n${results.join('\n')}\n\n${passed} passed, ${failed} failed  (${BASE})`);
   process.exitCode = failed ? 1 : 0;
 }

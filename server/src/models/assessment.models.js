@@ -36,11 +36,13 @@ const testSchema = new Schema(
     status: { type: String, enum: ['draft', 'published', 'archived'], default: 'draft' },
     notifiedAt: Date,
     reminderSent: { type: Boolean, default: false },
-    createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    createdBy: { type: Schema.Types.ObjectId, ref: 'User' }, // null for public AI-generated library tests
+    canonicalKey: { type: String, maxlength: 120, index: true, sparse: true }, // dedup key for reusable AI tests
   },
   { timestamps: true },
 );
 testSchema.index({ status: 1, startAt: 1, endAt: 1 });
+testSchema.index({ canonicalKey: 1, source: 1 }, { sparse: true, unique: true });
 testSchema.index({ createdBy: 1, createdAt: -1 });
 
 const attemptSchema = new Schema(
@@ -71,6 +73,7 @@ const practiceSchema = new Schema(
   {
     user: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     roadmap: { type: Schema.Types.ObjectId, ref: 'Roadmap' },
+    test: { type: Schema.Types.ObjectId, ref: 'Test' }, // linked public AI test if from library
     title: { type: String, maxlength: 160 },
     kind: { type: String, enum: ['quiz', 'confidence'], default: 'quiz' },
     source: { type: String, enum: ['ai', 'cache', 'confidence'], default: 'ai' },

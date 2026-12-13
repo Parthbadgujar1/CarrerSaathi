@@ -50,7 +50,8 @@ const roadmapSchema = new Schema(
     phases: { type: [phaseSchema], default: [] },
     source: { type: String, enum: ['system', 'admin', 'ai'], default: 'system' },
     aiProvider: String,
-    owner: { type: Schema.Types.ObjectId, ref: 'User' }, // set for private AI roadmaps
+    owner: { type: Schema.Types.ObjectId, ref: 'User' }, // set for private AI roadmaps; null = public library
+    canonicalKey: { type: String, maxlength: 120, index: true, sparse: true }, // dedup key for reusable AI roadmaps
     isPublished: { type: Boolean, default: true },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
   },
@@ -59,6 +60,7 @@ const roadmapSchema = new Schema(
 
 roadmapSchema.index({ isPublished: 1, category: 1 });
 roadmapSchema.index({ owner: 1 }, { sparse: true });
+roadmapSchema.index({ canonicalKey: 1, owner: 1 }, { sparse: true, unique: true });
 roadmapSchema.index(
   { title: 'text', summary: 'text', keywords: 'text', skills: 'text', roles: 'text' },
   { weights: { title: 10, keywords: 6, roles: 4, skills: 3, summary: 1 } },

@@ -7,6 +7,15 @@ WORKDIR /app/client
 COPY client/package.json client/package-lock.json ./
 RUN npm ci
 COPY client/ ./
+# Public business details are compiled into the frontend at build time. Set these as service variables
+# (Railway passes them to the build automatically) — otherwise the defaults from site.js are used.
+ARG VITE_BUSINESS_NAME
+ARG VITE_POWERED_BY
+ARG VITE_CONTACT_EMAIL
+ARG VITE_CONTACT_PHONE
+ARG VITE_BUSINESS_ADDRESS
+ARG VITE_GRIEVANCE_OFFICER
+ARG VITE_SITE_URL
 RUN npm run build
 
 # ---- 2. production server dependencies

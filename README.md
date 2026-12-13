@@ -54,9 +54,25 @@ cd client && npm run dev             # app on :5173 (proxies /api and /socket.io
 On Windows you can also run **`start-local.ps1`** from the project root. It starts the project's MongoDB (data on `D:\CareerSaathiData`),
 the API and the web app.
 
-> **Note for this machine:** the C: drive was almost full, so MongoDB refused to build indexes (it needs 500 MB free).
-> The project therefore uses its own MongoDB process on **port 27018** with data in `D:\CareerSaathiData\db`
-> (`MONGODB_URI` in `server/.env`). Your installed MongoDB service on 27017 was not touched.
+> **Windows helper:** `start-local.ps1` starts a project-owned MongoDB on **port 27018** (data in `./data`, or `CS_DATA_DIR`;
+> set `MONGOD_PATH` if MongoDB is installed in a non-default folder). Your own MongoDB service on 27017 is not touched.
+
+### Optional Python ML service
+
+The standalone service in `ml-service` uses pinned FastAPI/Pydantic dependencies. On Windows, use Python 3.13 for local
+development; Python 3.15 has no compatible wheel for the pinned `pydantic-core` version and pip will try to compile it.
+The Docker image uses Python 3.11.
+
+```powershell
+cd ml-service
+py -3.13 -m venv .venv313
+.\.venv313\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python main.py
+```
+
+If you already created `venv` with Python 3.15, don't reuse it; create and activate the fresh `.venv313` environment above.
+The service listens on `http://localhost:8000`.
 
 ### Demo logins
 All demo accounts and their passwords are the `SEED_*` values in **`server/.env`**:
@@ -150,7 +166,9 @@ Model names are configurable (`GROQ_MODEL`, `GEMINI_MODEL`, `OPENAI_MODEL`). Che
 - Wellness journals are encrypted at rest with AES-256-GCM.
 - An audit log records privileged admin actions such as exports, deletions, settings changes and invites.
 - Secrets are redacted from logs. Stack traces are never sent to clients; every error carries a request ID for tracing.
-- `npm audit`: **0 known vulnerabilities** in production dependencies.
+- Dependencies: the client reports **0** known vulnerabilities in `npm audit`; the server reports none at high severity (a few moderate advisories remain inside ExcelJS's zip *writer*, which no user input reaches). Re-run `npm audit` before each release.
+- Spreadsheet exports neutralise formula-like cells (`=`, `+`, `-`, `@`), and every stored URL must be `http(s)`.
+- Browser requests are accepted from the configured origins **and** from the host the site is actually served on (www/apex/custom-domain safe).
 
 ## 6. Resilience ("one failure must not take everything down")
 
@@ -173,6 +191,7 @@ Every collection is indexed for its query patterns:
 - Unique: user email, roadmap slug, refresh-token hash, and the one-per-pair records (enrolment per user and roadmap, application per user and opportunity, mentorship per student and mentor, community membership, daily wellness log).
 - Compound: role/status/created date for admin lists; status/deadline for opportunities; conversation/created date for messages; user/read/created date for notifications.
 - Text: for search.
+- **Production:** MongoDB `autoIndex` is off for safety, so the server verifies/creates all indexes once at startup (`ensureIndexes`, logged as "Database indexes verified").
 - **TTL indexes** clean up expired sessions and tokens, plus old notifications, AI cache and logs, email logs, contact messages and audit logs.
 
 ## 8. Testing
@@ -197,8 +216,8 @@ The smoke suite covers:
 2. **Ecosystem links:** pre-filled with the official URLs taken from the sites' own navigation — skillnexgen.com, kaushalsaathi.com, internsaathi.com and naukrisaathi.com — the only four portals promoted anywhere in the app. Sunsys Techsol (sunsysglobal.com) appears only as the "Powered by" parent company. Admins can change the URLs in **Admin → System → Settings**.
 3. **Legal review:** the Privacy Policy, Terms and Cookie Policy are written for India's DPDP Act 2023 principles, but have them reviewed by a qualified professional.
 4. **Fonts and icons:** Inter (SIL Open Font License, self-hosted via @fontsource) and Lucide icons (ISC). No images need licensing.
-5. **Secrets and SMTP:** generate fresh secrets for production, configure SMTP, and remove or replace the `SEED_*` demo accounts.
+5. **Build-time variables on Docker/Railway:** the `VITE_*` business details are compiled into the frontend, so set them as service variables *before* the build (the Dockerfile forwards them). Changing them later needs a redeploy.
+6. **Rate limits:** `API_RATE_LIMIT` (default 4000 requests per IP per 15 min) is deliberately generous because a whole campus can share one public IP.
+7. **Secrets and SMTP:** generate fresh secrets for production, configure SMTP, and remove or replace the `SEED_*` demo accounts.
 
 See **[docs/DEPLOYMENT-HOSTINGER.md](docs/DEPLOYMENT-HOSTINGER.md)** for step-by-step hosting and **[docs/API.md](docs/API.md)** for the API reference.
-#   C a r r e r S a a t h i  
- 

@@ -9,15 +9,29 @@ export const HOME_BY_ROLE = { student: '/app', mentor: '/mentor', admin: '/admin
 
 export const useAuth = create((set, get) => ({
   user: null,
-  status: 'loading', // 'loading' | 'authenticated' | 'guest'
+  status: 'loading', // 'loading' | 'authenticated' | 'guest' | 'unreachable'
 
   /** Restores the session from the httpOnly refresh cookie on page load. */
   async bootstrap() {
-    try {
-      await refreshSession(); // onTokenRefreshed sets the user
-    } catch {
-      set({ user: null, status: 'guest' });
+    set({ status: 'loading' });
+    // Only a definite "no session" answer means guest. A network blip, timeout or 5xx (common on campus Wi-Fi or
+    // while the server restarts) is retried, and then shown as an offline screen with a Retry button instead of
+    // silently signing the student out of the page they were on.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        await refreshSession(); // onTokenRefreshed sets the user
+        return;
+      } catch (err) {
+        const status = err?.response?.status;
+        const transient = !err?.code?.startsWith?.('NO_') && (!err?.response || status >= 500 || err?.code === 'ECONNABORTED');
+        if (!transient) {
+          set({ user: null, status: 'guest' });
+          return;
+        }
+        if (attempt < 2) await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+      }
     }
+    set({ user: null, status: 'unreachable' });
   },
 
   setSession(user, token) {
@@ -46,6 +60,17 @@ export const useAuth = create((set, get) => ({
   },
 
   clear() {
+    // Wipe locally stored Ask-Saathi conversations: shared college/library computers must not keep them.
+    try {
+      Object.keys(sessionStorage)
+        .filter((k) => k.startsWith('cs-ai-history-'))
+        .forEach((k) => sessionStorage.removeItem(k));
+      Object.keys(localStorage)
+        .filter((k) => k.startsWith('cs-ai-history-'))
+        .forEach((k) => localStorage.removeItem(k));
+    } catch {
+      /* storage unavailable */
+    }
     setAccessToken(null);
     disconnectSocket();
     queryClient.clear();

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { authenticate, authorize } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { aiLimiter } from '../../middleware/rateLimiters.js';
-import { Attempt, Enrollment, Practice, Roadmap, Test } from '../../models/index.js';
+import { Attempt, Enrollment, Practice, Roadmap, Test, User } from '../../models/index.js';
 import { ROLES } from '../../config/constants.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { objectId } from '../../utils/schemas.js';
@@ -12,7 +12,8 @@ import { configuredProviders } from '../../services/ai/keyPool.js';
 import { getQuota } from '../../services/ai/ai.service.js';
 import { generateQuestions } from '../../services/ai/questions.service.js';
 import {
-  GRACE_MS, attemptDeadline, finalizeAttempt, matchesAudience, questionOrder, resultFor, studentQuestions, totalMarks, windowState,
+  GRACE_MS, attemptDeadline, finalizeAttempt, matchesAudience, questionOrder, resultFor, saveAiTestToLibrary,
+  studentQuestions, totalMarks, windowState,
 } from './tests.service.js';
 
 export const testsRouter = Router();
@@ -193,8 +194,27 @@ practiceRouter.post('/generate', aiLimiter, validate({ body: generateBody }), as
         { topic, count, difficulty, subtopics, context: `${req.user.education?.degree || 'undergraduate'} students` },
         { user: req.user, kind: 'practice', cacheSet: Math.floor(Math.random() * 3) },
       );
-      const doc = await Practice.create({ user: req.user._id, roadmap: roadmap?._id, title, kind: 'quiz', source: out.source, difficulty, questions: out.questions });
-      return res.status(201).json({ success: true, data: practicePayload(doc) });
+
+      // Persist AI-generated quizzes to the public Test library so all students can reuse them.
+      let libraryTest = null;
+      if (out.source === 'ai') {
+        libraryTest = await saveAiTestToLibrary(topic, difficulty, out.questions);
+      }
+
+      const doc = await Practice.create({
+        user: req.user._id,
+        roadmap: roadmap?._id,
+        test: libraryTest?._id,
+        title,
+        kind: 'quiz',
+        source: libraryTest ? 'library' : out.source,
+        difficulty,
+        questions: out.questions,
+      });
+      return res.status(201).json({
+        success: true,
+        data: { ...practicePayload(doc), libraryTestId: libraryTest?._id },
+      });
     } catch (err) {
       if (!roadmap) throw err; // nothing to fall back on without a roadmap
     }

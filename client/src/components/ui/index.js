@@ -5,6 +5,7 @@ export {
   Spinner,
   PageLoader,
   Skeleton,
+  Card,
   CardSkeleton,
   EmptyState,
   ErrorState,

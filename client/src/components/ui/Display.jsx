@@ -223,6 +223,10 @@ export function Pagination({ pagination, onPage }) {
   );
 }
 
+export function Card({ children, className = '' }) {
+  return <div className={`card ${className}`}>{children}</div>;
+}
+
 export function StatCard({ icon: Icon, label, value, hint, tone }) {
   return (
     <div className="card">

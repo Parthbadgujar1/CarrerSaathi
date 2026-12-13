@@ -21,7 +21,7 @@ export function AiAssistant({ onClose }) {
   const userId = useAuth((s) => s.user?._id || 'anon');
   const historyKey = `cs-ai-history-${userId}`;
   const [messages, setMessages] = useState(() => {
-    const saved = safeStorage.get(historyKey, null);
+    const saved = safeStorage.get(historyKey, null, 'session');
     return Array.isArray(saved) && saved.length ? saved : [GREETING];
   });
   const [input, setInput] = useState('');
@@ -31,7 +31,7 @@ export function AiAssistant({ onClose }) {
   const { data: quota, refetch } = useQuery({ queryKey: ['ai-quota'], queryFn: aiApi.quota });
 
   useEffect(() => {
-    safeStorage.set(historyKey, messages.slice(-30));
+    safeStorage.set(historyKey, messages.slice(-30), 'session'); // tab-only; wiped on sign-out
   }, [historyKey, messages]);
 
   useEffect(() => {

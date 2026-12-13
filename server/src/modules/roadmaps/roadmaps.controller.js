@@ -2,14 +2,56 @@ import { z } from 'zod';
 import crypto from 'node:crypto';
 import { Roadmap, Enrollment, User } from '../../models/index.js';
 import { ApiError } from '../../utils/ApiError.js';
-import { escapeRegex, slugify } from '../../utils/helpers.js';
-import { objectId, text } from '../../utils/schemas.js';
+import { escapeRegex, slugify, sha256 } from '../../utils/helpers.js';
+import { objectId, text, httpUrl } from '../../utils/schemas.js';
 import { ROADMAP_CATEGORIES, ROLES } from '../../config/constants.js';
 import { refreshReadiness } from '../../services/readiness.service.js';
 import { generateRoadmap, generateCareerQuiz, loadDraft } from '../../services/ai/ai.service.js';
 import { scoreQuiz, scoreSelections } from '../../services/ai/fallback.js';
 import { QUIZ } from '../../data/careerData.js';
 import { audit } from '../../services/audit.service.js';
+
+/** Build a dedup key so the same AI roadmap task is saved once and reused by all students. */
+function roadmapCanonicalKey(input) {
+  const norm = {
+    fields: (input.fields || []).map((f) => String(f).trim().toLowerCase()).sort(),
+    level: input.level,
+    hoursPerWeek: input.hoursPerWeek,
+    timelineMonths: input.timelineMonths,
+    goal: String(input.goal || '').trim().toLowerCase(),
+  };
+  return `ai-roadmap:${sha256(JSON.stringify(norm)).slice(0, 32)}`;
+}
+
+/**
+ * Save an AI-generated roadmap to the public library (owner: null) so every student
+ * with the same task can reuse it. Returns the existing roadmap if already present.
+ */
+async function saveAiRoadmapToLibrary(roadmapData, input, provider) {
+  const key = roadmapCanonicalKey(input);
+  const existing = await Roadmap.findOne({ canonicalKey: key, owner: null, isPublished: true }).lean();
+  if (existing) return existing;
+
+  const slug = `ai-${slugify(roadmapData.title).slice(0, 60)}-${crypto.randomBytes(2).toString('hex')}`;
+  return Roadmap.create({
+    slug,
+    title: roadmapData.title.slice(0, 120),
+    category: roadmapData.category || 'Technology',
+    summary: (roadmapData.summary || '').slice(0, 400),
+    duration: roadmapData.duration || '',
+    roles: roadmapData.roles || [],
+    skills: roadmapData.skills || [],
+    keywords: roadmapData.keywords || input.fields || [],
+    careerKit: roadmapData.careerKit || [],
+    phases: roadmapData.phases || [],
+    source: 'ai',
+    aiProvider: provider,
+    owner: null,
+    canonicalKey: key,
+    isPublished: true,
+    createdBy: null,
+  });
+}
 
 const LIST_FIELDS = 'slug title category summary icon duration roles skills source updatedAt phases.steps.key';
 
@@ -170,25 +212,35 @@ export const generateSchema = z.object({
 
 export async function generate(req, res) {
   const degree = [req.user.education?.degree, req.user.education?.branch].filter(Boolean).join(' ');
-  const result = await generateRoadmap({ ...req.body, degree }, req.user);
+  const input = { ...req.body, degree };
+  const result = await generateRoadmap(input, req.user);
   const r = result.roadmap;
+
+  // Persist AI-generated roadmaps to the public library so any student with the
+  // same task can reuse them. Library/cached results are already shared.
+  let libraryRoadmap = result.libraryRoadmap;
+  if (result.source === 'ai' && !libraryRoadmap) {
+    libraryRoadmap = await saveAiRoadmapToLibrary(r, input, result.provider);
+  }
+
   res.json({
     success: true,
     data: {
-      source: result.source,
+      source: libraryRoadmap ? 'library' : result.source,
       provider: result.provider,
       notice: result.notice,
       draftKey: result.draftKey,
-      libraryRoadmapId: result.libraryRoadmap?._id,
+      libraryRoadmapId: libraryRoadmap?._id,
       roadmap: {
-        title: r.title,
-        slug: r.slug,
-        summary: r.summary,
-        duration: r.duration,
-        category: r.category,
-        roles: r.roles,
-        skills: r.skills,
-        phases: r.phases,
+        _id: libraryRoadmap?._id || r._id,
+        title: libraryRoadmap?.title || r.title,
+        slug: libraryRoadmap?.slug || r.slug,
+        summary: libraryRoadmap?.summary || r.summary,
+        duration: libraryRoadmap?.duration || r.duration,
+        category: libraryRoadmap?.category || r.category,
+        roles: libraryRoadmap?.roles || r.roles,
+        skills: libraryRoadmap?.skills || r.skills,
+        phases: libraryRoadmap?.phases || r.phases,
       },
     },
   });
@@ -225,7 +277,7 @@ export async function saveDraft(req, res) {
 // ---------------------------------------------------------------- admin management
 const resourceSchema = z.object({
   title: text(160, 1),
-  url: z.string().trim().url().max(400),
+  url: httpUrl,
   type: z.enum(['course', 'doc', 'video', 'practice', 'book', 'community', 'tool']).default('course'),
   free: z.boolean().default(true),
 });
@@ -316,6 +368,17 @@ export async function adminBulk(req, res) {
         continue;
       }
       if (existing) {
+        // Student progress is stored against step keys. Reuse the old key of any step whose title is unchanged,
+        // so re-importing a roadmap never silently resets enrolled students' ticks.
+        const oldKeys = new Map(existing.phases.flatMap((p) => p.steps.map((s) => [slugify(s.title), s.key])));
+        const used = new Set();
+        for (const phase of item.phases || []) {
+          for (const step of phase.steps) {
+            const keep = oldKeys.get(slugify(step.title));
+            if (keep && !used.has(keep)) step.key = keep;
+            used.add(step.key);
+          }
+        }
         await Roadmap.updateOne({ _id: existing._id }, { $set: { ...item, slug } }, { runValidators: true });
         results.push({ index: i, title: item.title, status: 'updated' });
       } else {

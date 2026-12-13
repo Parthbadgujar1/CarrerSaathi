@@ -16,3 +16,40 @@ export {
   Setting,
 } from './system.models.js';
 export { Test, Attempt, Practice } from './assessment.models.js';
+export {
+  Organization,
+  OrganizationMember,
+  OrganizationVerification,
+} from './organization.models.js';
+export {
+  IndustryChallenge,
+  ChallengeApplication,
+  ProjectTeam,
+  Project,
+  ProjectMilestone,
+  ProjectSubmission,
+  MentorReview,
+} from './project.models.js';
+export { SkillEvidence, PortfolioProject } from './portfolio.models.js';
+export { Tag, IndustryUpdate } from './industry-pulse.models.js';
+export {
+  Institution,
+  Programme,
+  AdmissionKnowledge,
+  AdmissionApplication,
+} from './buildathon.models.js';
+export {
+  Department,
+  AcademicTerm,
+  Subject,
+  AcademicProfile,
+  AcademicRecord,
+  AttendanceRecord,
+  Assignment,
+  AssignmentSubmission,
+} from './buildathon.models.js';
+export { PerformancePrediction } from './buildathon.models.js';
+export { ResumeDocument, ResumeAnalysis } from './buildathon.models.js';
+export { CareerRole, CareerRecommendation, SkillAssessment } from './buildathon.models.js';
+export { LearningResource, LearningPath, LearningActivity } from './buildathon.models.js';
+export { InterviewSession, InterviewResponse, InterviewReport } from './buildathon.models.js';

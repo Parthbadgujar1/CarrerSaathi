@@ -71,10 +71,12 @@ const schema = z.object({
   OPENAI_MODEL: z.string().default('gpt-4o-mini'),
   AI_TIMEOUT_MS: z.coerce.number().int().positive().default(25000),
   AI_CACHE_TTL_DAYS: z.coerce.number().int().positive().default(30),
+  PYTHON_ML_URL: z.string().url().optional(),
 
   JITSI_DOMAIN: z.string().default('meet.jit.si'),
 
   LOG_LEVEL: z.enum(['error', 'warn', 'info', 'http', 'debug']).default('info'),
+  API_RATE_LIMIT: z.coerce.number().int().positive().default(4000), // requests per IP per 15 min
   LOAD_SHED_LAG_MS: z.coerce.number().int().positive().default(250),
 
   SEED_ADMIN_NAME: z.string().default('Platform Admin'),

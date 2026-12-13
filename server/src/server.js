@@ -2,7 +2,7 @@ import http from 'node:http';
 import mongoose from 'mongoose';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
-import { connectDB, disconnectDB } from './config/db.js';
+import { connectDB, disconnectDB, ensureIndexes } from './config/db.js';
 import { createApp } from './app.js';
 import { initSockets } from './sockets/index.js';
 import { startJobs, stopJobs } from './jobs/scheduler.js';
@@ -27,6 +27,7 @@ async function start() {
   // static site keep working while the DB connection retries in the background.
   mongoose.connection.on('connected', () => {
     loadAiConfig();
+    ensureIndexes().catch((err) => logger.error('Index verification failed', { message: err.message }));
     ensureLibrary().catch((err) => logger.error('Library bootstrap failed', { message: err.message }));
   });
   await connectDB();
@@ -46,7 +47,9 @@ async function shutdown(signal, code = 0) {
   try {
     stopJobs();
     io?.close();
-    await new Promise((resolve) => server.close(resolve));
+    const closing = new Promise((resolve) => server.close(resolve));
+    server.closeIdleConnections?.(); // do not wait 65 s for idle keep-alive sockets
+    await closing;
     await disconnectDB();
   } catch (err) {
     logger.error('Error during shutdown', { message: err.message });

@@ -2,11 +2,14 @@
  * Industry Readiness Score (0–100) — a transparent, explainable score that
  * shows students exactly what to improve. Weights:
  *   Profile 20 · Career kit 30 · Roadmap progress 35 · Engagement 15
+ *
+ * Engagement is based on career-related actions only (applications, mentorship,
+ * project milestones, skill assessments). Wellness check-ins are intentionally
+ * excluded — they are sensitive and must never influence employability scoring.
  */
-import { User, Enrollment, WellnessLog, Application, Mentorship, Roadmap } from '../models/index.js';
+import { User, Enrollment, Application, Mentorship, Roadmap, Project, ProjectTeam, ProjectMilestone } from '../models/index.js';
 import { CORE_CAREER_KIT } from '../data/careerData.js';
 import { logger } from '../config/logger.js';
-import { dayKey, addDays } from '../utils/helpers.js';
 
 /** Core kit + track-specific kit items from the student's enrolled roadmaps. */
 export async function getCareerKitItems(userId) {
@@ -56,14 +59,16 @@ export async function computeReadiness(userId) {
   const roadmapPct = progresses.length ? Math.min(100, progresses[0] + progresses.slice(1).reduce((s, p) => s + p * 0.1, 0)) : 0;
   const roadmap = Math.round((roadmapPct / 100) * 35);
 
-  // Engagement (15)
-  const since = dayKey(addDays(new Date(), -6));
-  const [checkins, applications, mentor] = await Promise.all([
-    WellnessLog.countDocuments({ user: userId, day: { $gte: since } }),
+  // Engagement (15) — career-related actions only. Wellness check-ins are deliberately excluded.
+  const [applications, mentor, milestonesCompleted] = await Promise.all([
     Application.countDocuments({ user: userId, status: { $in: ['applied', 'interview', 'offer'] } }),
     Mentorship.exists({ student: userId, status: 'active' }),
+    ProjectMilestone.countDocuments({
+      project: { $in: await Project.find({ 'team.members': userId }).distinct('_id') },
+      status: 'completed',
+    }),
   ]);
-  const engagement = Math.min(5, checkins) + Math.min(5, applications) + (mentor ? 5 : 0);
+  const engagement = Math.min(5, applications) + (mentor ? 5 : 0) + Math.min(5, milestonesCompleted);
 
   const score = Math.min(100, profile + careerKit + roadmap + engagement);
   return {

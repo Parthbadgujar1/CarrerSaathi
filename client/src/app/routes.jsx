@@ -75,6 +75,65 @@ const SessionsManager = page(() => import('../pages/shared/SessionsManager'), 'S
 const OpportunitiesManager = page(() => import('../pages/shared/OpportunitiesManager'), 'OpportunitiesManager');
 const MeetingRoom = page(() => import('../pages/shared/MeetingRoom'), 'MeetingRoom');
 
+/* ---------- Industry collaboration ---------- */
+const OrganizationDashboard = page(() => import('../pages/organization/OrganizationDashboard'), 'OrganizationDashboard');
+const OrganizationCreate = page(() => import('../pages/organization/OrganizationCreate'), 'OrganizationCreate');
+const OrganizationDetail = page(() => import('../pages/organization/OrganizationDetail'), 'OrganizationDetail');
+const OrganizationMembers = page(() => import('../pages/organization/OrganizationMembers'), 'OrganizationMembers');
+const OrganizationVerification = page(() => import('../pages/organization/OrganizationVerification'), 'OrganizationVerification');
+
+const ChallengeList = page(() => import('../pages/challenges/ChallengeList'), 'ChallengeList');
+const ChallengeDetail = page(() => import('../pages/challenges/ChallengeDetail'), 'ChallengeDetail');
+const ChallengeCreate = page(() => import('../pages/challenges/ChallengeCreate'), 'ChallengeCreate');
+const ChallengeApplications = page(() => import('../pages/challenges/ChallengeApplications'), 'ChallengeApplications');
+const MyChallengeApplications = page(() => import('../pages/challenges/MyChallengeApplications'), 'MyChallengeApplications');
+
+const ProjectList = page(() => import('../pages/projects/ProjectList'), 'ProjectList');
+const ProjectDetail = page(() => import('../pages/projects/ProjectDetail'), 'ProjectDetail');
+const ProjectCreate = page(() => import('../pages/projects/ProjectCreate'), 'ProjectCreate');
+
+const SubmissionList = page(() => import('../pages/submissions/SubmissionList'), 'SubmissionList');
+const SubmissionCreate = page(() => import('../pages/submissions/SubmissionCreate'), 'SubmissionCreate');
+const SubmissionReview = page(() => import('../pages/submissions/SubmissionReview'), 'SubmissionReview');
+
+const ReviewList = page(() => import('../pages/reviews/ReviewList'), 'ReviewList');
+const ReviewCreate = page(() => import('../pages/reviews/ReviewCreate'), 'ReviewCreate');
+
+const PortfolioList = page(() => import('../pages/portfolios/PortfolioList'), 'PortfolioList');
+const PortfolioDetail = page(() => import('../pages/portfolios/PortfolioDetail'), 'PortfolioDetail');
+const PortfolioCreate = page(() => import('../pages/portfolios/PortfolioCreate'), 'PortfolioCreate');
+const PortfolioMine = page(() => import('../pages/portfolios/PortfolioMine'), 'PortfolioMine');
+const PortfolioPublic = page(() => import('../pages/portfolios/PortfolioPublic'), 'PortfolioPublic');
+const SkillEvidenceList = page(() => import('../pages/portfolios/SkillEvidenceList'), 'SkillEvidenceList');
+
+const IndustryPulse = page(() => import('../pages/industry-pulse/IndustryPulse'), 'IndustryPulse');
+const IndustryPulseDetail = page(() => import('../pages/industry-pulse/IndustryPulseDetail'), 'IndustryPulseDetail');
+const IndustryPulseCreate = page(() => import('../pages/industry-pulse/IndustryPulseCreate'), 'IndustryPulseCreate');
+const IndustryPulseModeration = page(() => import('../pages/industry-pulse/IndustryPulseModeration'), 'IndustryPulseModeration');
+
+const TagList = page(() => import('../pages/tags/TagList'), 'TagList');
+
+/* ---------- SVC Tech AI Buildathon modules ---------- */
+const AdmissionChat = page(() => import('../pages/admission/AdmissionChat'), 'AdmissionChat');
+const Institutions = page(() => import('../pages/admission/Institutions'), 'Institutions');
+const Programmes = page(() => import('../pages/admission/Programmes'), 'Programmes');
+const MyApplications = page(() => import('../pages/admission/MyApplications'), 'MyApplications');
+
+const AcademicProfile = page(() => import('../pages/academic/AcademicProfile'), 'AcademicProfile');
+
+const PerformancePredict = page(() => import('../pages/performance/PerformancePredict'), 'PerformancePredict');
+
+const ResumeAnalyzer = page(() => import('../pages/resume/ResumeAnalyzer'), 'ResumeAnalyzer');
+
+const CareerRecommend = page(() => import('../pages/career/CareerRecommend'), 'CareerRecommend');
+
+const LearningPath = page(() => import('../pages/learning/LearningPath'), 'LearningPath');
+
+const InterviewSession = page(() => import('../pages/interview/InterviewSession'), 'InterviewSession');
+
+/* ---------- ECC AI Agent Orchestration ---------- */
+const AIAgentDashboard = page(() => import('../pages/ai-agents/AIAgentDashboard'), 'AIAgentDashboard');
+
 const Lazy = ({ children }) => (
   <Suspense
     fallback={
@@ -152,6 +211,102 @@ export function AppRoutes() {
         </Route>
 
         <Route path="meet/:id" element={<RequireAuth><MeetingRoom /></RequireAuth>} />
+
+        {/* ---------- Industry collaboration ---------- */}
+        <Route path="organizations" element={<RequireAuth roles={['student', 'mentor', 'admin', 'organization']}><DashboardLayout /></RequireAuth>}>
+          <Route index element={<OrganizationDashboard />} />
+          <Route path="create" element={<RequireAuth roles={['organization', 'admin']}><OrganizationCreate /></RequireAuth>} />
+          <Route path=":id" element={<OrganizationDetail />} />
+          <Route path=":id/members" element={<RequireAuth roles={['organization', 'admin']}><OrganizationMembers /></RequireAuth>} />
+          <Route path=":id/verification" element={<RequireAuth roles={['organization', 'admin']}><OrganizationVerification /></RequireAuth>} />
+        </Route>
+
+        <Route path="challenges" element={<RequireAuth roles={['student', 'mentor', 'admin', 'organization']}><DashboardLayout /></RequireAuth>}>
+          <Route index element={<ChallengeList />} />
+          <Route path="create" element={<RequireAuth roles={['organization', 'admin']}><ChallengeCreate /></RequireAuth>} />
+          <Route path=":id" element={<ChallengeDetail />} />
+          <Route path=":id/applications" element={<RequireAuth roles={['organization', 'admin']}><ChallengeApplications /></RequireAuth>} />
+          <Route path="my-applications" element={<RequireAuth roles={['student']}><MyChallengeApplications /></RequireAuth>} />
+        </Route>
+
+        <Route path="projects" element={<RequireAuth roles={['student', 'mentor', 'admin', 'organization']}><DashboardLayout /></RequireAuth>}>
+          <Route index element={<ProjectList />} />
+          <Route path="create" element={<RequireAuth roles={['student']}><ProjectCreate /></RequireAuth>} />
+          <Route path=":id" element={<ProjectDetail />} />
+        </Route>
+
+        <Route path="submissions" element={<RequireAuth roles={['student', 'mentor', 'admin', 'organization']}><DashboardLayout /></RequireAuth>}>
+          <Route index element={<SubmissionList />} />
+          <Route path="create" element={<RequireAuth roles={['student']}><SubmissionCreate /></RequireAuth>} />
+          <Route path="review/:id" element={<RequireAuth roles={['organization', 'mentor', 'admin']}><SubmissionReview /></RequireAuth>} />
+        </Route>
+
+        <Route path="reviews" element={<RequireAuth roles={['student', 'mentor', 'admin', 'organization']}><DashboardLayout /></RequireAuth>}>
+          <Route index element={<ReviewList />} />
+          <Route path="create" element={<RequireAuth roles={['mentor', 'organization', 'admin']}><ReviewCreate /></RequireAuth>} />
+        </Route>
+
+        <Route path="portfolios" element={<RequireAuth roles={['student', 'mentor', 'admin', 'organization']}><DashboardLayout /></RequireAuth>}>
+          <Route index element={<PortfolioList />} />
+          <Route path="create" element={<RequireAuth roles={['student']}><PortfolioCreate /></RequireAuth>} />
+          <Route path="mine" element={<RequireAuth roles={['student']}><PortfolioMine /></RequireAuth>} />
+          <Route path=":id" element={<PortfolioDetail />} />
+          <Route path="public/:userId" element={<PortfolioPublic />} />
+          <Route path="skill-evidence" element={<RequireAuth roles={['student']}><SkillEvidenceList /></RequireAuth>} />
+        </Route>
+
+        <Route path="industry-pulse" element={<RequireAuth roles={['student', 'mentor', 'admin', 'organization']}><DashboardLayout /></RequireAuth>}>
+          <Route index element={<IndustryPulse />} />
+          <Route path=":slug" element={<IndustryPulseDetail />} />
+          <Route path="create" element={<RequireAuth roles={['student', 'mentor', 'admin', 'organization']}><IndustryPulseCreate /></RequireAuth>} />
+          <Route path="moderation" element={<RequireAuth roles={['admin']}><IndustryPulseModeration /></RequireAuth>} />
+        </Route>
+
+        <Route path="tags" element={<RequireAuth roles={['student', 'mentor', 'admin', 'organization']}><DashboardLayout /></RequireAuth>}>
+          <Route index element={<TagList />} />
+        </Route>
+
+        {/* ---------- SVC Tech AI Buildathon modules ---------- */}
+        <Route path="admission" element={<RequireAuth roles={['student', 'mentor', 'admin', 'organization']}><DashboardLayout /></RequireAuth>}>
+          <Route index element={<Institutions />} />
+          <Route path="chat" element={<AdmissionChat />} />
+          <Route path="programmes" element={<Programmes />} />
+          <Route path="my-applications" element={<RequireAuth roles={['student']}><MyApplications /></RequireAuth>} />
+        </Route>
+
+        <Route path="academic" element={<RequireAuth roles={['student', 'mentor', 'admin', 'organization']}><DashboardLayout /></RequireAuth>}>
+          <Route index element={<AcademicProfile />} />
+          <Route path="profile" element={<AcademicProfile />} />
+        </Route>
+
+        <Route path="performance" element={<RequireAuth roles={['student', 'mentor', 'admin', 'organization']}><DashboardLayout /></RequireAuth>}>
+          <Route index element={<PerformancePredict />} />
+          <Route path="predict" element={<PerformancePredict />} />
+        </Route>
+
+        <Route path="resume" element={<RequireAuth roles={['student']}><DashboardLayout /></RequireAuth>}>
+          <Route index element={<ResumeAnalyzer />} />
+          <Route path="analyze" element={<ResumeAnalyzer />} />
+        </Route>
+
+        <Route path="career" element={<RequireAuth roles={['student', 'mentor', 'admin', 'organization']}><DashboardLayout /></RequireAuth>}>
+          <Route index element={<CareerRecommend />} />
+          <Route path="recommend" element={<CareerRecommend />} />
+        </Route>
+
+        <Route path="learning" element={<RequireAuth roles={['student']}><DashboardLayout /></RequireAuth>}>
+          <Route index element={<LearningPath />} />
+          <Route path="generate" element={<LearningPath />} />
+        </Route>
+
+        <Route path="interview" element={<RequireAuth roles={['student']}><DashboardLayout /></RequireAuth>}>
+          <Route index element={<InterviewSession />} />
+          <Route path="session" element={<InterviewSession />} />
+        </Route>
+
+        <Route path="ai-agents" element={<RequireAuth roles={['student', 'mentor', 'admin', 'organization']}><DashboardLayout /></RequireAuth>}>
+          <Route index element={<AIAgentDashboard />} />
+        </Route>
       </Routes>
     </Lazy>
   );

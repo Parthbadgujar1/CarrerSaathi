@@ -1,10 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SITE } from '../config/site';
 
-export function useDocumentTitle(title) {
+export function useDocumentTitle(title, description) {
   useEffect(() => {
     document.title = title ? `${title} · ${SITE.name}` : `${SITE.name} — ${SITE.tagline}`;
-  }, [title]);
+    // Search/share previews read the meta description; keep it in step with the page.
+    const text = description || SITE.tagline;
+    let meta = document.querySelector('meta[name="description"]');
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.name = 'description';
+      document.head.appendChild(meta);
+    }
+    meta.content = String(text).slice(0, 160);
+  }, [title, description]);
 }
 
 export function useDebounce(value, delay = 300) {

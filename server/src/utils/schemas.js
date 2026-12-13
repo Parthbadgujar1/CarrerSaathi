@@ -32,6 +32,13 @@ export const phone = z
   .regex(/^[+\d][\d\s-]{6,18}$/, 'Enter a valid phone number')
   .or(z.literal(''));
 
+/** http(s) URLs only — zod's own url() also accepts javascript: and data: URLs. */
+export const httpUrl = z
+  .string()
+  .trim()
+  .max(400)
+  .refine((v) => /^https?:\/\/[^\s]+$/i.test(v), 'Must be a valid http(s) URL');
+
 export const optionalUrl = z
   .string()
   .trim()

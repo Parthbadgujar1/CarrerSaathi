@@ -4,7 +4,7 @@ import {
   User, Opportunity, Meeting, Community, Roadmap, Enrollment, Application, WellnessLog, Mentorship,
 } from '../../models/index.js';
 import { ROLES, USER_STATUS } from '../../config/constants.js';
-import { escapeRegex, addDays, dayKey } from '../../utils/helpers.js';
+import { escapeRegex, addDays, dayKey, safeCell } from '../../utils/helpers.js';
 import { STUDENT_EXPORT_FIELDS } from './admin.validation.js';
 
 export function buildStudentFilter(q = {}) {
@@ -87,7 +87,7 @@ export async function streamStudentsExcel(res, { filters, fields, ids }) {
   const cursor = User.find(filter).sort(SORTS[filters.sort] || SORTS.newest).lean().cursor({ batchSize: 500 });
   for await (const u of cursor) {
     const row = rowFor(u);
-    sheet.addRow(Object.fromEntries(fields.map((f) => [f, row[f] ?? ''])));
+    sheet.addRow(Object.fromEntries(fields.map((f) => [f, safeCell(row[f] ?? '')])));
     // Each row is committed so memory stays flat.
     sheet.lastRow.commit();
     count += 1;

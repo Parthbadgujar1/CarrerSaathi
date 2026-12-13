@@ -1,7 +1,7 @@
 import { useDocumentTitle } from '../../hooks';
 
 export function PageTitle({ title, subtitle, actions, docTitle }) {
-  useDocumentTitle(docTitle || title);
+  useDocumentTitle(docTitle || title, typeof subtitle === 'string' ? subtitle : undefined);
   return (
     <div className="page-title">
       <div>

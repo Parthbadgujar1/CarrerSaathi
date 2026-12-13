@@ -8,11 +8,12 @@ import { Attempt, Roadmap, Test, User } from '../../models/index.js';
 import { ROLES, USER_STATUS } from '../../config/constants.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { objectId, text } from '../../utils/schemas.js';
+import { safeCell } from '../../utils/helpers.js';
 import { audit } from '../../services/audit.service.js';
 import { notify } from '../../services/notification.service.js';
 import { generateQuestions } from '../../services/ai/questions.service.js';
 import { buildTemplate, parseQuestionFile } from './excel.js';
-import { audienceUserFilter, countAudience, totalMarks, windowState } from './tests.service.js';
+import { audienceUserFilter, countAudience, saveAiTestToLibrary, totalMarks, windowState } from './tests.service.js';
 
 const router = Router();
 router.use(authenticate, authorize(ROLES.ADMIN));
@@ -91,14 +92,27 @@ router.post('/parse-excel', express.raw({ type: '*/*', limit: '5mb' }), async (r
   res.json({ success: true, data: { questions, errors } });
 });
 
+const generateQuestionsSchema = z.object({
+  topic: text(160, 3),
+  count: z.coerce.number().int().min(3).max(40).default(10),
+  difficulty: z.enum(['easy', 'medium', 'hard']).default('medium'),
+  context: text(200).optional().default(''),
+  instructions: text(500).optional().default(''),
+  saveToLibrary: z.boolean().optional().default(false),
+});
+
 router.post(
   '/generate-questions',
   aiLimiter,
-  validate({ body: z.object({ topic: text(160, 3), count: z.coerce.number().int().min(3).max(40).default(10), difficulty: z.enum(['easy', 'medium', 'hard']).default('medium'), context: text(200).optional().default(''), instructions: text(500).optional().default('') }) }),
+  validate({ body: generateQuestionsSchema }),
   async (req, res) => {
     const out = await generateQuestions(req.body, { user: req.user, kind: 'test-gen' });
-    audit(req, 'test.generate', { meta: { topic: req.body.topic, count: out.questions.length, provider: out.provider } });
-    res.json({ success: true, data: out });
+    let libraryTest = null;
+    if (req.body.saveToLibrary && out.source === 'ai') {
+      libraryTest = await saveAiTestToLibrary(req.body.topic, req.body.difficulty, out.questions);
+    }
+    audit(req, 'test.generate', { meta: { topic: req.body.topic, count: out.questions.length, provider: out.provider, savedToLibrary: Boolean(libraryTest) } });
+    res.json({ success: true, data: { ...out, libraryTestId: libraryTest?._id } });
   },
 );
 
@@ -271,7 +285,7 @@ router.get('/:id/results.xlsx', validate({ params: idParam }), async (req, res) 
   ws.getRow(1).font = { bold: true };
   for (const a of attempts) {
     ws.addRow({
-      name: a.user?.name, email: a.user?.email, college: a.user?.education?.college, degree: a.user?.education?.degree,
+      name: safeCell(a.user?.name), email: safeCell(a.user?.email), college: safeCell(a.user?.education?.college), degree: safeCell(a.user?.education?.degree),
       cy: a.user?.education?.currentYear, gy: a.user?.education?.graduationYear, score: a.score, total: a.total, percent: a.percent,
       result: a.passed ? 'Pass' : 'Fail', time: a.timeTakenSec ? Math.round(a.timeTakenSec / 6) / 10 : '', at: a.submittedAt,
     });

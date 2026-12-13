@@ -2,7 +2,7 @@
   "name": "careersaathi-server",
   "version": "1.0.0",
   "private": true,
-  "description": "CareerSaathi API — career readiness, mentorship and wellbeing platform (SkillNexGen)",
+  "description": "CareerSaathi API \u2014 career readiness, mentorship and wellbeing platform (SkillNexGen)",
   "type": "module",
   "main": "src/server.js",
   "engines": {
@@ -34,7 +34,8 @@
     "zod": "^4.6.7"
   },
   "overrides": {
-    "uuid": "^11.1.1"
+    "uuid": "^11.1.1",
+    "unzipper": "^0.12.5"
   },
   "devDependencies": {
     "nodemon": "^3.1.14",

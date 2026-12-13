@@ -34,11 +34,14 @@ export function dayKey(date = new Date(), timeZone = 'Asia/Kolkata') {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
 }
 
-export const startOfDay = (date = new Date()) => {
-  const d = new Date(date);
-  d.setHours(0, 0, 0, 0);
-  return d;
-};
+/** Start of the current calendar day in India (IST), independent of the server's own timezone. */
+export const startOfDay = (date = new Date()) => new Date(`${dayKey(date)}T00:00:00+05:30`);
+
+/**
+ * Neutralises spreadsheet formula injection: Excel/Sheets run cells that start with = + - @ (or tab/CR).
+ * Student-entered text (college, branch, ...) ends up in admin exports, so prefix such cells with an apostrophe.
+ */
+export const safeCell = (value) => (typeof value === 'string' && /^[=+\-@\t\r]/.test(value) ? `'${value}` : value);
 
 export const addDays = (date, days) => new Date(new Date(date).getTime() + days * 86_400_000);
 

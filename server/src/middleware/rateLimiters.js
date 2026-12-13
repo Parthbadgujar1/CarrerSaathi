@@ -23,7 +23,8 @@ const make = ({ windowMs, limit, message, keyGenerator, skipSuccessfulRequests =
 /** Broad per-IP protection for the whole API. */
 export const apiLimiter = make({
   windowMs: 15 * 60_000,
-  limit: 1500,
+  // Many students share one campus/hostel IP (NAT), and a single dashboard load makes several calls.
+  limit: env.API_RATE_LIMIT,
   message: 'Too many requests from this network. Please wait a few minutes.',
 });
 
