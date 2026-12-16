@@ -121,7 +121,7 @@ export async function consumeOneTimeToken(raw, type) {
   const token = await Token.findOneAndUpdate(
     { tokenHash: sha256(raw || ''), type, usedAt: null, expiresAt: { $gt: new Date() } },
     { usedAt: new Date() },
-    { new: true },
+    { returnDocument: 'after' },
   );
   if (!token) throw ApiError.badRequest('This link is invalid or has expired. Please request a new one.', undefined, 'TOKEN_INVALID');
   return token.user;

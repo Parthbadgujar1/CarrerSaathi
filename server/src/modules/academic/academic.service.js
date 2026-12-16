@@ -6,6 +6,7 @@ import { ApiError } from '../../utils/ApiError.js';
 import { escapeRegex, getPagination, paginated } from '../../utils/helpers.js';
 import { intelligence } from '../../services/intelligence/intelligence.service.js';
 import { audit } from '../../services/audit.service.js';
+import { menteeIds } from '../../utils/access.js';
 
 export async function listDepartments(query, actor) {
   const { page, limit, skip } = getPagination(query, { defaultLimit: 50 });
@@ -78,46 +79,89 @@ export async function upsertAcademicProfile(data, user) {
   const profile = await AcademicProfile.findOneAndUpdate(
     { student: user._id },
     { $set: { ...data, student: user._id } },
-    { upsert: true, new: true, runValidators: true },
+    { upsert: true, returnDocument: 'after', runValidators: true },
   );
   audit({ user }, 'academic.profile.upsert', { targetType: 'academic-profile', targetId: profile._id });
   return profile;
 }
 
 export async function createAcademicRecord(data, actor) {
-  if (actor.role !== 'admin' && actor.role !== 'faculty') throw ApiError.forbidden('Faculty/admin access required.');
+  if (actor.role !== 'admin') throw ApiError.forbidden('Faculty/admin access required.');
   const record = await AcademicRecord.findOneAndUpdate(
     { student: data.student, subject: data.subject, term: data.term },
     { $set: data },
-    { upsert: true, new: true, runValidators: true },
+    { upsert: true, returnDocument: 'after', runValidators: true },
   );
   audit({ user: actor }, 'academic.record.create', { targetType: 'academic-record', targetId: record._id });
   return record;
 }
 
 export async function createAttendance(data, actor) {
-  if (actor.role !== 'admin' && actor.role !== 'faculty') throw ApiError.forbidden('Faculty/admin access required.');
+  if (actor.role !== 'admin') throw ApiError.forbidden('Faculty/admin access required.');
   const att = await AttendanceRecord.findOneAndUpdate(
     { student: data.student, subject: data.subject, term: data.term },
     { $set: { ...data, percentage: data.totalClasses ? Math.round((data.attendedClasses / data.totalClasses) * 100) : 0 } },
-    { upsert: true, new: true, runValidators: true },
+    { upsert: true, returnDocument: 'after', runValidators: true },
   );
   audit({ user: actor }, 'academic.attendance.create', { targetType: 'attendance-record', targetId: att._id });
   return att;
 }
 
+/** Students the actor may see: admins → all students; mentors → their active mentees; everyone else → none. */
+async function managedStudentIds(actor) {
+  if (actor.role === 'admin') return null; // null = no restriction
+  if (actor.role === 'mentor') return menteeIds(actor._id);
+  throw ApiError.forbidden('Only mentors and admins can use student management.');
+}
+
+/** Latest academic signals (attendance %, average marks) for a set of students. */
+async function academicSignals(ids) {
+  const [att, marks, profiles] = await Promise.all([
+    AttendanceRecord.aggregate([{ $match: { student: { $in: ids } } }, { $group: { _id: '$student', pct: { $avg: '$percentage' } } }]),
+    AcademicRecord.aggregate([{ $match: { student: { $in: ids } } }, { $group: { _id: '$student', marks: { $avg: '$totalMarks' } } }]),
+    AcademicProfile.find({ student: { $in: ids } }).populate('department', 'name').select('student semester course department studentId').lean(),
+  ]);
+  const a = new Map(att.map((x) => [String(x._id), Math.round(x.pct)]));
+  const m = new Map(marks.map((x) => [String(x._id), Math.round(x.marks)]));
+  const pr = new Map(profiles.map((x) => [String(x.student), x]));
+  return { a, m, pr };
+}
+
 export async function studentManagement({ query, actor }) {
-  return intelligence.studentManagementQuery({ query, actor, Institution, Student: User });
+  const scopeIds = await managedStudentIds(actor);
+  const filter = { role: 'student', status: 'active' };
+  if (scopeIds) filter._id = { $in: scopeIds };
+  const students = await User.find(filter).select('name email avatar education.college education.degree').limit(500).lean();
+  const { a, m, pr } = await academicSignals(students.map((u) => u._id));
+  const rows = students.map((u) => {
+    const profile = pr.get(String(u._id));
+    const attendance = a.get(String(u._id)) ?? null;
+    const marks = m.get(String(u._id)) ?? null;
+    return {
+      id: u._id, name: u.name, email: u.email, department: profile?.department?.name || u.education?.degree || '',
+      semester: profile?.semester ?? null, attendancePercentage: attendance, latestMarks: marks,
+      risk: (attendance != null && attendance < 75) || (marks != null && marks < 60) ? 'at-risk' : 'ok',
+    };
+  });
+  const q = String(query || '').toLowerCase();
+  let results = rows;
+  if (/attendance|drop/.test(q)) results = results.filter((r) => r.attendancePercentage != null && r.attendancePercentage < 75);
+  if (/at-risk|at risk|support|struggl/.test(q)) results = results.filter((r) => r.risk === 'at-risk');
+  const dept = /(computer science|cse|mechanical|civil|electrical|electronics|commerce|management)/.exec(q)?.[1];
+  if (dept) results = results.filter((r) => `${r.department}`.toLowerCase().includes(dept === 'cse' ? 'computer' : dept));
+  return {
+    query,
+    results: results.slice(0, 100),
+    summary: `Found ${results.length} student(s) matching your question among ${rows.length} you are allowed to see.`,
+    generatedBy: 'self-made',
+  };
 }
 
 export async function listStudentsForFaculty(query, actor) {
   const { page, limit, skip } = getPagination(query, { defaultLimit: 50 });
+  const scopeIds = await managedStudentIds(actor);
   const filter = { role: 'student' };
-  if (actor.institution) filter.institution = actor.institution;
-  if (query.department) filter.department = query.department;
-  if (query.atRisk === 'true') {
-    // at-risk computed from latest attendance/marks — fetch and filter in JS for simplicity
-  }
+  if (scopeIds) filter._id = { $in: scopeIds };
   const [items, total] = await Promise.all([
     User.find(filter).select('name email role education avatar createdAt').sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
     User.countDocuments(filter),
@@ -126,11 +170,26 @@ export async function listStudentsForFaculty(query, actor) {
 }
 
 export async function getDashboardStats(actor) {
-  const filter = actor.role !== 'admin' && actor.institution ? { institution: actor.institution } : {};
+  const scopeIds = await managedStudentIds(actor);
   const [students, departments, terms] = await Promise.all([
-    User.countDocuments({ role: 'student', ...filter }),
-    Department.countDocuments(filter),
-    AcademicTerm.countDocuments(filter),
+    User.countDocuments({ role: 'student', ...(scopeIds ? { _id: { $in: scopeIds } } : {}) }),
+    Department.countDocuments({}),
+    AcademicTerm.countDocuments({}),
   ]);
   return { students, departments, terms };
+}
+
+/** A student's own read-only academic summary: profile + per-subject attendance and marks (maintained by the institution). */
+export async function mySummary(user) {
+  const [profile, attendance, records] = await Promise.all([
+    AcademicProfile.findOne({ student: user._id }).populate('department', 'name code').populate('institution', 'name').lean(),
+    AttendanceRecord.find({ student: user._id }).populate('subject', 'name code').lean(),
+    AcademicRecord.find({ student: user._id }).populate('subject', 'name code').lean(),
+  ]);
+  const bySubject = new Map();
+  for (const a of attendance) bySubject.set(String(a.subject?._id), { subject: a.subject?.name, code: a.subject?.code, attendance: a.percentage });
+  for (const r of records) bySubject.set(String(r.subject?._id), { ...(bySubject.get(String(r.subject?._id)) || { subject: r.subject?.name, code: r.subject?.code }), internal: r.internalMarks, total: r.totalMarks, grade: r.grade });
+  const rows = [...bySubject.values()];
+  const avg = (k) => { const v = rows.map((r) => r[k]).filter((x) => typeof x === 'number'); return v.length ? Math.round(v.reduce((s, x) => s + x, 0) / v.length) : null; };
+  return { profile, subjects: rows, averages: { attendance: avg('attendance'), internal: avg('internal'), total: avg('total') } };
 }

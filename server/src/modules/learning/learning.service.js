@@ -1,10 +1,13 @@
 import {
   LearningPath, LearningActivity, LearningResource, CareerRole, User,
+  Roadmap,
+  Enrollment,
 } from '../../models/index.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { intelligence } from '../../services/intelligence/intelligence.service.js';
 import { audit } from '../../services/audit.service.js';
 import { getPagination, paginated } from '../../utils/helpers.js';
+import { scopeToStudents, assertCanAccessStudent } from '../../utils/access.js';
 
 export async function generatePath({ targetRole, weeks }, user) {
   if (user.role !== 'student') throw ApiError.forbidden('Only students can generate learning paths.');
@@ -16,8 +19,11 @@ export async function generatePath({ targetRole, weeks }, user) {
     careerTracks: user.careerTracks || [],
     projectSkills: [],
   };
+  const roadmaps = await Roadmap.find({ isPublished: true, owner: null }).select('slug title roles skills keywords phases').lean();
+  const enrolments = await Enrollment.find({ user: user._id }).select('completed').lean();
+  const completedKeys = enrolments.flatMap((e) => (e.completed || []).map((c) => c.key));
   const path = await intelligence.generateLearningPathIntelligence({
-    student, targetRole, roles, resources, weeks,
+    student, targetRole, roles, resources, roadmaps, completedKeys, weeks,
   });
   const saved = await LearningPath.create({
     student: user._id,
@@ -34,7 +40,7 @@ export async function generatePath({ targetRole, weeks }, user) {
 
 export async function listPaths(query, user) {
   const { page, limit, skip } = getPagination(query, { defaultLimit: 20 });
-  const filter = user.role === 'student' ? { student: user._id } : {};
+  const filter = await scopeToStudents({}, user, query.student);
   const [items, total] = await Promise.all([
     LearningPath.find(filter).sort({ generatedAt: -1 }).skip(skip).limit(limit).lean(),
     LearningPath.countDocuments(filter),
@@ -45,7 +51,7 @@ export async function listPaths(query, user) {
 export async function getPath(id, user) {
   const item = await LearningPath.findById(id).lean();
   if (!item) throw ApiError.notFound('Learning path not found.');
-  if (user.role === 'student' && String(item.student) !== String(user._id)) throw ApiError.forbidden();
+  await assertCanAccessStudent(user, item.student);
   return item;
 }
 
@@ -76,7 +82,7 @@ export async function logActivity(data, user) {
 
 export async function listActivities(query, user) {
   const { page, limit, skip } = getPagination(query, { defaultLimit: 50 });
-  const filter = user.role === 'student' ? { student: user._id } : {};
+  const filter = await scopeToStudents({}, user, query.student);
   if (query.status) filter.status = query.status;
   const [items, total] = await Promise.all([
     LearningActivity.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),

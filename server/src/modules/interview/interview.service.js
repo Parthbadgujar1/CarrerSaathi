@@ -5,6 +5,7 @@ import { ApiError } from '../../utils/ApiError.js';
 import { intelligence } from '../../services/intelligence/intelligence.service.js';
 import { audit } from '../../services/audit.service.js';
 import { getPagination, paginated } from '../../utils/helpers.js';
+import { scopeToStudents, assertCanAccessStudent } from '../../utils/access.js';
 
 export async function createSession(data, user) {
   if (user.role !== 'student') throw ApiError.forbidden('Only students can start interviews.');
@@ -20,8 +21,7 @@ export async function generateQuestions({ role, count, difficulty }, user) {
 
 export async function listSessions(query, user) {
   const { page, limit, skip } = getPagination(query, { defaultLimit: 30 });
-  const filter = user.role === 'student' ? { student: user._id } : {};
-  if (query.student) filter.student = query.student;
+  const filter = await scopeToStudents({}, user, query.student);
   if (query.status) filter.status = query.status;
   const [items, total] = await Promise.all([
     InterviewSession.find(filter).populate('student', 'name email').sort({ startedAt: -1 }).skip(skip).limit(limit).lean(),
@@ -33,7 +33,7 @@ export async function listSessions(query, user) {
 export async function getSession(id, user) {
   const item = await InterviewSession.findById(id).populate('student', 'name email').lean();
   if (!item) throw ApiError.notFound('Session not found.');
-  if (user.role === 'student' && String(item.student._id) !== String(user._id)) throw ApiError.forbidden();
+  await assertCanAccessStudent(user, item.student?._id || item.student);
   const responses = await InterviewResponse.find({ session: id }).sort({ answeredAt: 1 }).lean();
   return { ...item, responses };
 }
@@ -86,7 +86,7 @@ export async function completeSession(id, user) {
 
 export async function listReports(query, user) {
   const { page, limit, skip } = getPagination(query, { defaultLimit: 30 });
-  const filter = user.role === 'student' ? { student: user._id } : {};
+  const filter = await scopeToStudents({}, user, query.student);
   const [items, total] = await Promise.all([
     InterviewReport.find(filter).populate('session', 'role difficulty').populate('student', 'name email').sort({ generatedAt: -1 }).skip(skip).limit(limit).lean(),
     InterviewReport.countDocuments(filter),

@@ -61,7 +61,7 @@ export async function createPortfolio(data, user) {
     const project = await Project.findById(data.project);
     if (!project) throw ApiError.notFound('Linked project not found.');
     const team = await ProjectTeam.findById(project.team);
-    const isMember = team?.members?.includes(user._id) || String(team?.leader) === String(user._id);
+    const isMember = (team?.members || []).some((m) => String(m) === String(user._id)) || String(team?.leader) === String(user._id);
     if (!isMember) throw ApiError.forbidden('You can only link projects you are part of.');
   }
 

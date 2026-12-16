@@ -11,6 +11,7 @@ import { ApiError } from '../../utils/ApiError.js';
 import { escapeRegex, getPagination, paginated } from '../../utils/helpers.js';
 import { notify } from '../../services/notification.service.js';
 import { audit } from '../../services/audit.service.js';
+import { loadProjectAccess, visibleProjectIds, intersectProject } from '../../utils/projectAccess.js';
 import { ROLES } from '../../config/constants.js';
 
 export async function listSubmissions(query, user) {
@@ -24,13 +25,8 @@ export async function listSubmissions(query, user) {
     filter.$or = [{ title: rx }, { description: rx }];
   }
 
-  if (user?.role === ROLES.STUDENT && query.forMe === 'true') {
-    filter.submittedBy = user._id;
-  } else if (user?.role === ROLES.ORGANIZATION) {
-    const orgs = await OrganizationMember.find({ user: user._id, status: 'active' }).distinct('organization');
-    const projects = await Project.find({ organization: { $in: orgs } }).distinct('_id');
-    filter.project = { $in: projects };
-  }
+  // Everyone only ever sees submissions of projects they belong to (admins see all).
+  intersectProject(filter, await visibleProjectIds(user), query.project);
 
   const [items, total] = await Promise.all([
     ProjectSubmission.find(filter)
@@ -52,10 +48,10 @@ export async function getSubmission(id, user) {
     .populate('submittedBy', 'name email avatar')
     .lean();
   if (!submission) throw ApiError.notFound('Submission not found.');
-  const project = await Project.findById(submission.project._id).populate('team', 'members leader').lean();
-  const isMember = project.team?.members?.includes(user?._id) || String(project.team?.leader) === String(user?._id);
-  if (user?.role === ROLES.STUDENT && String(submission.submittedBy._id) !== String(user._id) && !isMember) {
-    throw ApiError.forbidden('You can only view submissions you made or that belong to your team.');
+  const access = await loadProjectAccess(submission.project._id, user);
+  const own = String(submission.submittedBy?._id) === String(user._id);
+  if (!own && !(access.isAdmin || access.isMember || access.isMentor || access.isOrgMember)) {
+    throw ApiError.forbidden('You can only view submissions of projects you are part of.');
   }
   return submission;
 }
@@ -83,7 +79,7 @@ export async function createSubmission(data, user) {
   }).populate('user', '_id').lean();
   notify(
     reviewers.map((r) => r.user._id).filter(Boolean),
-    { type: 'opportunity', title: `New project submission`, body: `A submission was made for "${project.title}".`, link: `/organization/projects/${project._id}/submissions` },
+    { type: 'opportunity', title: `New project submission`, body: `A submission was made for "${project.title}".`, link: `/projects/${project._id}` },
   );
 
   audit({ user }, 'submission.create', { targetType: 'project-submission', targetId: submission._id });
@@ -117,7 +113,7 @@ export async function removeSubmission(id, user) {
 }
 
 export async function reviewSubmission(submissionId, data, user) {
-  const submission = await ProjectSubmission.findById(submissionId).populate('project', 'title organization').lean();
+  const submission = await ProjectSubmission.findById(submissionId).populate('project', 'title organization'); // not lean: we call save() below
   if (!submission) throw ApiError.notFound('Submission not found.');
   const canReview =
     user.role === ROLES.ADMIN ||
@@ -143,7 +139,7 @@ export async function reviewSubmission(submissionId, data, user) {
     type: data.status === 'accepted' ? 'info' : 'warn',
     title: `Submission ${data.status}`,
     body: `Your submission "${submission.title}" was ${data.status}. ${data.feedback || ''}`,
-    link: `/app/projects/${submission.project._id}`,
+    link: `/projects/${submission.project._id}`,
   });
 
   audit({ user }, 'submission.review', { targetType: 'project-submission', targetId: submissionId });

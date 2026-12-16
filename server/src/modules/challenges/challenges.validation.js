@@ -25,6 +25,7 @@ export const challengeQuery = z.object({
 });
 
 export const challengeBodySchema = z.object({
+  organization: objectId.optional(), // defaults to the user's only organisation
   title: text(160, 3),
   slug: z.string().trim().min(3).max(180).regex(/^[a-z0-9-]+$/, 'Slug must be lowercase letters, numbers and hyphens only'),
   problemStatement: text(5000, 10),

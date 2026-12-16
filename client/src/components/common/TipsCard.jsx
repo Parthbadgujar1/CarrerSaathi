@@ -9,7 +9,7 @@ const CATEGORIES = {
 };
 
 export const TIPS = [
-  { c: 'security', t: 'Never pay a fee to get a job or internship. Genuine employers and the Sunsys Techsol portals never ask for money to hire you.' },
+  { c: 'security', t: 'Never pay a fee to get a job or internship. Genuine employers never ask for money to hire you.' },
   { c: 'security', t: 'Use a different, long password for every account and turn on two-step verification on your email first — it protects everything else.' },
   { c: 'security', t: 'Check the sender and the link before you click. Fake "offer letter" emails often use look-alike domains.' },
   { c: 'security', t: 'Keep your phone, browser and apps updated. Security updates close the holes attackers use.' },

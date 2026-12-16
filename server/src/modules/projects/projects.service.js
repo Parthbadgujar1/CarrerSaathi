@@ -15,6 +15,7 @@ import { ApiError } from '../../utils/ApiError.js';
 import { escapeRegex, getPagination, paginated } from '../../utils/helpers.js';
 import { notify } from '../../services/notification.service.js';
 import { audit } from '../../services/audit.service.js';
+import { loadProjectAccess, visibleProjectIds, intersectProject } from '../../utils/projectAccess.js';
 import { ROLES, PROJECT_STATUS } from '../../config/constants.js';
 
 export async function listProjects(query, user) {
@@ -59,23 +60,14 @@ export async function listProjects(query, user) {
 }
 
 export async function getProject(id, user) {
+  const access = await loadProjectAccess(id, user);
+  if (!access.canView) throw ApiError.forbidden('You can only view projects you are part of or verified completed projects.');
   const project = await Project.findById(id)
     .populate('team', 'name leader members mentor companyReviewer')
     .populate('organization', 'name slug logo industry website')
     .populate('challenge', 'title domain classification applyBy')
     .lean();
-  if (!project) throw ApiError.notFound('Project not found.');
-
-  const isMember = project.team?.members?.some((m) => String(m._id || m) === String(user?._id)) || String(project.team?.leader) === String(user?._id);
-  const canViewOrg =
-    user?.role === ROLES.ADMIN ||
-    String(project.organization?._id) === String((await OrganizationMember.findOne({ user: user?._id, status: 'active' })?.organization)) ||
-    user?.role === ROLES.ORGANIZATION;
-
-  if (user?.role === ROLES.STUDENT && !isMember && !(project.verified && project.status === 'completed')) {
-    throw ApiError.forbidden('You can only view projects you are part of or verified completed projects.');
-  }
-  return { project, isMember: Boolean(isMember), canViewOrg: Boolean(canViewOrg) };
+  return { project, isMember: access.isMember, canViewOrg: access.isAdmin || access.isOrgMember };
 }
 
 export async function createProject(challengeId, data, user) {
@@ -121,7 +113,7 @@ export async function createProject(challengeId, data, user) {
   }).populate('user', '_id').lean();
   notify(
     reviewers.map((r) => r.user._id).filter(Boolean),
-    { type: 'info', title: `New project started`, body: `A team started work on "${challenge.title}".`, link: `/organization/${org.slug}/projects/${project._id}` },
+    { type: 'info', title: `New project started`, body: `A team started work on "${challenge.title}".`, link: `/projects/${project._id}` },
   );
 
   audit({ user }, 'project.create', { targetType: 'project', targetId: project._id });
@@ -133,8 +125,7 @@ export async function updateProject(id, data, user) {
   if (!project) throw ApiError.notFound('Project not found.');
   const team = await ProjectTeam.findById(project.team);
   const isLeader = String(team?.leader) === String(user._id);
-  const isMember = team?.members?.includes(user._id);
-  const canEdit = user.role === ROLES.ADMIN || isLeader || (isMember && user.role === ROLES.ORGANIZATION);
+  const canEdit = user.role === ROLES.ADMIN || isLeader;
   if (!canEdit) throw ApiError.forbidden('You can only edit projects you lead or belong to.');
   Object.assign(project, data);
   await project.save();
@@ -170,7 +161,9 @@ export async function updateMilestone(milestoneId, data, user) {
   if (!milestone) throw ApiError.notFound('Milestone not found.');
   const project = await Project.findById(milestone.project);
   const team = await ProjectTeam.findById(project.team);
-  const canEdit = user.role === ROLES.ADMIN || String(team?.leader) === String(user._id) || String(data.assignedTo) === String(user._id);
+  // Rights come from the stored milestone, never from the request body (a client could claim itself as assignee).
+  const canEdit = user.role === ROLES.ADMIN || String(team?.leader) === String(user._id) || String(milestone.assignedTo) === String(user._id);
+  if (data.assignedTo && !(user.role === ROLES.ADMIN || String(team?.leader) === String(user._id))) delete data.assignedTo;
   if (!canEdit) throw ApiError.forbidden('You cannot update this milestone.');
   Object.assign(milestone, data);
   if (data.status === 'completed' && !milestone.completedAt) milestone.completedAt = new Date();
@@ -186,14 +179,16 @@ export async function updateMilestone(milestoneId, data, user) {
 }
 
 export async function listMilestones(projectId, user) {
-  const project = await Project.findById(projectId);
-  if (!project) throw ApiError.notFound('Project not found.');
-  const isMember = await ProjectTeam.exists({ _id: project.team, members: user._id }) || String((await ProjectTeam.findById(project.team)).leader) === String(user._id);
-  if (user.role !== ROLES.ADMIN && user.role !== ROLES.ORGANIZATION && !isMember) throw ApiError.forbidden();
+  const access = await loadProjectAccess(projectId, user);
+  if (!access.canView) throw ApiError.forbidden();
   return ProjectMilestone.find({ project: projectId }).sort({ order: 1, createdAt: 1 }).lean();
 }
 
-export async function getProjectStats(projectId) {
+export async function getProjectStats(projectId, user) {
+  if (user) {
+    const access = await loadProjectAccess(projectId, user);
+    if (!access.canView) throw ApiError.forbidden();
+  }
   const [submissions, reviews, milestones, completedMilestones] = await Promise.all([
     ProjectSubmission.countDocuments({ project: projectId }),
     MentorReview.countDocuments({ project: projectId }),

@@ -41,6 +41,6 @@ export async function listMilestones(req, res) {
 }
 
 export async function stats(req, res) {
-  const data = await s.getProjectStats(req.params.id);
+  const data = await s.getProjectStats(req.params.id, req.user);
   res.json({ success: true, data });
 }

@@ -82,6 +82,28 @@ function AiPanel() {
         <StatCard icon={Activity} label="Paid AI calls (24h)" value={a.last24h.ai || 0} tone="warning" />
         <StatCard icon={FileClock} label="Cached responses" value={a.cacheEntries} tone="info" />
       </div>
+      {a.engines?.length > 0 && (
+        <section className="card" aria-labelledby="engines-title">
+          <div className="card-header">
+            <h2 id="engines-title">AI engines in use</h2>
+          </div>
+          <ul className="list-plain">
+            {a.engines.map((e) => (
+              <li key={e.key} className="list-row" style={{ alignItems: 'flex-start' }}>
+                <div className="flex-1">
+                  <div className="row" style={{ '--gap': '8px' }}>
+                    <span className="bold">{e.label}</span>
+                    {e.ok === true && <Badge tone="success">Working</Badge>}
+                    {e.ok === false && <Badge tone="danger">Unreachable</Badge>}
+                    {e.ok === null && <Badge>Not configured</Badge>}
+                  </div>
+                  <div className="xs muted">{e.note}</div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <AiKeysManager />
       <section className="card">
         <div className="card-header">
@@ -160,15 +182,6 @@ function SettingsPanel() {
       <section className="card stack">
         <h2 style={{ fontSize: '1.05rem', margin: 0 }}>Dashboard banner</h2>
         <TextField label="Announcement banner (shown to all signed-in users)" maxLength={240} value={form.announcementBanner} onChange={(e) => set('announcementBanner', e.target.value)} hint="Leave empty to hide" />
-      </section>
-      <section className="card stack">
-        <h2 style={{ fontSize: '1.05rem', margin: 0 }}>Sunsys Techsol family links</h2>
-        <p className="small muted mb-0">Shown to students under Opportunities → Explore platforms.</p>
-        <div className="form-grid">
-          {Object.keys(form.ecosystemLinks).map((k) => (
-            <TextField key={k} label={{ skillnexgen: 'Skill NexGen URL', kaushalsaathi: 'KaushalSaathi URL', internsaathi: 'InternSaathi URL', naukrisaathi: 'NaukriSaathi URL' }[k]} type="url" placeholder="https://…" value={form.ecosystemLinks[k]} onChange={(e) => set('ecosystemLinks', { ...form.ecosystemLinks, [k]: e.target.value })} />
-          ))}
-        </div>
       </section>
       <div>
         <Button variant="primary" icon={Save} loading={save.isPending} onClick={() => save.mutate()}>Save settings</Button>

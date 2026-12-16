@@ -12,6 +12,7 @@ export function OrganizationMembers() {
   const queryClient = useQueryClient();
 
   const { data, isLoading, error, refetch } = useQuery({
+    select: (res) => res?.data, // API envelope is { success, data }: pages work with the inner payload
     queryKey: ['organizations', id, 'members'],
     queryFn: () => organizationApi.members(id, {}),
     enabled: Boolean(id),

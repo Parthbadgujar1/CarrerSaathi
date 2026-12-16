@@ -43,14 +43,14 @@ export function PublicLayout() {
         <div className="container">
           <span className="pulse" aria-hidden="true" />
           <span>
-            <strong>Free for every graduation student</strong> · part of the {SITE.company} family —{' '}
-            <Link to="/#network">explore our portals</Link>
+            <strong>Free for every graduation student</strong> · no hidden fees —{' '}
+            <Link to="/register">create your account</Link>
           </span>
         </div>
       </div>
       <header ref={headerRef} className={`site-header ${y > 8 ? 'scrolled' : ''}`}>
         <div className="container">
-          <Brand sub={`by ${SITE.company}`} />
+          <Brand sub="by Parth Badgujar" />
           <nav className="nav-links" aria-label="Main">
             {PUBLIC_NAV.map((n) => (
               <NavLink key={n.to} to={n.to} className={({ isActive }) => (isActive && !n.to.includes('#') ? 'active' : '')}>

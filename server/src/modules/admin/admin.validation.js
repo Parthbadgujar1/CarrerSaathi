@@ -85,14 +85,6 @@ export const settingsSchema = z.object({
   aiDailyLimitStudent: z.coerce.number().int().min(0).max(500).optional(),
   aiDailyLimitStaff: z.coerce.number().int().min(0).max(2000).optional(),
   announcementBanner: text(240).optional(),
-  ecosystemLinks: z
-    .object({
-      skillnexgen: optionalUrl,
-      kaushalsaathi: optionalUrl,
-      internsaathi: optionalUrl,
-      naukrisaathi: optionalUrl,
-    })
-    .optional(),
 });
 
 export const announcementSchema = z

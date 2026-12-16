@@ -20,15 +20,16 @@ router.post('/subjects', staff, validate({ body: v.subjectBodySchema }), c.creat
 
 // Student academic profile
 router.get('/profile/me', c.getAcademicProfile);
-router.post('/profile/me', c.upsertAcademicProfile);
+router.post('/profile/me', authorize(ROLES.STUDENT), validate({ body: v.academicProfileSchema }), c.upsertAcademicProfile);
 
 // Records (faculty/admin)
 router.post('/records', staff, validate({ body: v.recordBodySchema }), c.createAcademicRecord);
 router.post('/attendance', staff, validate({ body: v.attendanceBodySchema }), c.createAttendance);
 
 // Smart student management (AI query)
-router.post('/manage/query', validate({ body: v.querySchema }), c.studentManagement);
-router.get('/manage/students', validate({ query: v.paginationQuery }), c.listStudentsForFaculty);
-router.get('/manage/stats', c.getDashboardStats);
+router.post('/manage/query', staff, validate({ body: v.querySchema }), c.studentManagement);
+router.get('/manage/students', staff, validate({ query: v.paginationQuery }), c.listStudentsForFaculty);
+router.get('/me/summary', authorize(ROLES.STUDENT), c.mySummary);
+router.get('/manage/stats', staff, c.getDashboardStats);
 
 export default router;

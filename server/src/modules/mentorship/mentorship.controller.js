@@ -211,7 +211,7 @@ export async function updateNote(req, res) {
     filter.type = 'goal';
     req.body = { done: req.body.done };
   } else filter.mentor = req.user._id;
-  const note = await MentorNote.findOneAndUpdate(filter, { $set: req.body }, { new: true });
+  const note = await MentorNote.findOneAndUpdate(filter, { $set: req.body }, { returnDocument: 'after' });
   if (!note) throw ApiError.notFound('Note not found.');
   res.json({ success: true, data: note });
 }

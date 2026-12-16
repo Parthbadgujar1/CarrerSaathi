@@ -57,8 +57,12 @@ const schema = z.object({
   SMTP_PASS: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
   LOG_TO_FILE: bool(!process.env.RAILWAY_ENVIRONMENT_ID),
+  // Hackathon/demo convenience: shows one-click demo logins on the sign-in page. NEVER enable on a real deployment.
+  DEMO_MODE: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  SEED_ORG_EMAIL: z.string().optional(),
+  SEED_ORG_PASSWORD: z.string().optional(),
   MAIL_FROM: z.string().default('CareerSaathi <no-reply@localhost>'),
-  BUSINESS_NAME: z.string().default('Sunsys Techsol'),
+  BUSINESS_NAME: z.string().default('CareerSaathi'),
   BUSINESS_ADDRESS: z.string().default(''),
   SUPPORT_EMAIL: z.string().default(''),
 

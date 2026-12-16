@@ -26,5 +26,7 @@
   },
   "overrides": {
     "ws": "^8.22.3"
-  }
+  },
+  "author": "Parth Badgujar",
+  "license": "MIT"
 }

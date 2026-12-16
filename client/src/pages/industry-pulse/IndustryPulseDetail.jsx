@@ -8,6 +8,7 @@ export function IndustryPulseDetail() {
   const { slug } = useParams();
 
   const { data, isLoading, error, refetch } = useQuery({
+    select: (res) => res?.data, // API envelope is { success, data }: pages work with the inner payload
     queryKey: ['industry-pulse', slug],
     queryFn: () => industryPulseApi.get(slug),
     enabled: Boolean(slug),

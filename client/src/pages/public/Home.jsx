@@ -9,24 +9,23 @@ import { useDocumentTitle } from '../../hooks';
 import { Button, Skeleton } from '../../components/ui';
 import { RoadmapCard } from '../../components/roadmap/RoadmapParts';
 import { SITE } from '../../config/site';
-import { PlatformShowcase } from '../../components/common/PlatformShowcase';
 import { FAQS, FaqList } from './Faq';
 import { TipsCard } from '../../components/common/TipsCard';
 
-/** "Why choose" cards — numbered, as on kaushalsaathi.com. */
+/** "Why choose" cards — numbered */
 const WHY = [
   { icon: Compass, title: 'Roadmaps for every degree', text: 'Step-by-step plans for tech, management, commerce, design, core engineering and government careers — or an AI-generated plan for any mix of fields.' },
   { icon: BadgeCheck, title: 'Industry readiness score', text: 'A clear 0–100 score from your profile, career kit (resume, LinkedIn, portfolio), roadmap progress and consistency — with the next best step.' },
-  { icon: Briefcase, title: 'Opportunities in one place', text: 'Internships, jobs, hackathons and scholarships, plus direct paths into InternSaathi, NaukriSaathi, Unstop and Indeed — with an application tracker.' },
+  { icon: Briefcase, title: 'Opportunities in one place', text: 'Internships, jobs, hackathons and scholarships, with a personal application tracker so nothing slips past its deadline.' },
   { icon: MessagesSquare, title: 'Mentors & communities', text: 'Talk 1:1 with industry mentors and learn alongside peers in communities built around your career interests.' },
-  { icon: CalendarDays, title: 'Live sessions', text: 'Seminars, workshops and mock interviews by mentors and the Sunsys Techsol team — join right from your dashboard.' },
+  { icon: CalendarDays, title: 'Live sessions', text: 'Seminars, workshops and mock interviews by mentors — join right from your dashboard.' },
   { icon: HeartPulse, title: 'Wellbeing built in', text: 'Daily check-ins, breathing exercise, focus timer, yoga videos and gentle support — because a healthy mind is part of a great career.' },
   { icon: Route, title: 'Day 1 to your last journey', text: 'Most students only learn what “job-ready” means when placements are near. We walk with you from your first day in college to your first job — and beyond.' },
   { icon: Layers, title: 'Bridging academia and industry', text: 'Colleges teach the foundations; employers want proof of skills. We turn what you study into the skills, projects and habits industry looks for.' },
-  { icon: Sparkles, title: 'A unique initiative by Sunsys Techsol', text: 'Built by Sunsys Techsol Pvt. Ltd. to help every student, from every degree and every college — free, with no hidden fees.' },
+  { icon: Sparkles, title: 'Built for every student', text: 'Built to help every student, from every degree and every college — free, with no hidden fees.' },
 ];
 
-/** "Simple. Smart. Seamless." steps with an audience switcher, as on naukrisaathi.com. */
+/** "Simple. Smart. Seamless." steps with an audience switcher */
 const STEPS = {
   students: {
     label: 'For Students',
@@ -42,7 +41,7 @@ const STEPS = {
     label: 'For Mentors',
     icon: Users,
     steps: [
-      ['Apply to mentor', 'Share your experience; the Sunsys Techsol team reviews every application.'],
+      ['Apply to mentor', 'Share your experience; our team reviews every application.'],
       ['Accept mentees', 'Students request you by expertise — you decide whom to guide.'],
       ['Track & set goals', 'See each mentee’s roadmap, career kit and readiness; add goals and feedback.'],
       ['Host & share', 'Run sessions or mock interviews and post opportunities to matching students.'],
@@ -66,7 +65,7 @@ const BRIDGE = [
   'Skill-gap analysis against each career path',
   'Resume builder and LinkedIn / GitHub checklist',
   'Mock interviews and guidance from industry mentors',
-  'Direct routes to internships and jobs across the Sunsys Techsol network',
+  'A personal tracker for every internship and job you apply to',
 ];
 
 export function Home() {
@@ -92,7 +91,7 @@ export function Home() {
               <span className="chip">
                 <Sparkles aria-hidden="true" /> Free
               </span>
-              CareerSaathi · a unique initiative by {SITE.company}
+              CareerSaathi · built by Parth Badgujar
             </span>
             <h1 id="hero-title">
               Plan Your Career. <span className="hl">Become Industry&#8209;Ready.</span>
@@ -135,7 +134,7 @@ export function Home() {
               <div className="lbl">For every student · no hidden fees</div>
             </div>
             <div className="glass-card" style={{ gridColumn: '1 / -1' }}>
-              <div className="lbl" style={{ marginBottom: 8 }}>Your journey across the {SITE.company} family</div>
+              <div className="lbl" style={{ marginBottom: 8 }}>Your journey with CareerSaathi</div>
               <div className="row" style={{ '--gap': '6px', fontWeight: 700, fontSize: '0.9rem' }}>
                 <span>Plan</span>
                 <ArrowRight size={14} aria-hidden="true" />
@@ -158,7 +157,7 @@ export function Home() {
           <div className="section-head">
             <span className="section-kicker">Why CareerSaathi</span>
             <h2 id="why-title">Why Choose CareerSaathi?</h2>
-            <p>More than a job board or a course list — a unique initiative by {SITE.company} that guides every student from Day 1 to a first role, with support at every step.</p>
+            <p>More than a job board or a course list — an AI-powered platform that guides every student from Day 1 to a first role, with support at every step.</p>
           </div>
           <div className="grid-3">
             {WHY.map((f, i) => (
@@ -172,23 +171,6 @@ export function Home() {
               </article>
             ))}
           </div>
-        </div>
-      </section>
-
-      {/* ---------------- Skill NexGen family portals ---------------- */}
-      <section id="network" className="section" aria-labelledby="network-title">
-        <div className="container">
-          <div className="section-head center" style={{ marginInline: 'auto', maxWidth: 760 }}>
-            <span className="section-kicker">The {SITE.company} family</span>
-            <h2 id="network-title">
-              Four powerful platforms, <span className="hl">one mission</span>
-            </h2>
-            <p>
-              Making every career journey seamless from day one — CareerSaathi plans your path, and these portals take you from learning to
-              earning.
-            </p>
-          </div>
-          <PlatformShowcase />
         </div>
       </section>
 

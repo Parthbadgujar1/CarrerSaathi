@@ -9,6 +9,7 @@ export function ProjectList() {
   const { user } = useAuth();
 
   const { data, isLoading, error, refetch } = useQuery({
+    select: (res) => res?.data, // API envelope is { success, data }: pages work with the inner payload
     queryKey: ['projects', 'list'],
     queryFn: () => projectApi.list({ forMe: user?.role === 'student' ? 'true' : undefined }),
     enabled: Boolean(user),

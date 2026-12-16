@@ -30,6 +30,7 @@ const Home = page(() => import('../pages/public/Home'), 'Home');
 const RoadmapLibrary = page(() => import('../pages/public/RoadmapLibrary'), 'RoadmapLibrary');
 const PublicRoadmap = page(() => import('../pages/public/PublicRoadmap'), 'PublicRoadmap');
 const Faq = page(() => import('../pages/public/Faq'), 'Faq');
+const Solution = page(() => import('../pages/public/Solution'), 'default');
 const Contact = page(() => import('../pages/public/Contact'), 'Contact');
 const Privacy = page(() => import('../pages/public/Legal'), 'Privacy');
 const Terms = page(() => import('../pages/public/Legal'), 'Terms');
@@ -80,6 +81,8 @@ const OrganizationDashboard = page(() => import('../pages/organization/Organizat
 const OrganizationCreate = page(() => import('../pages/organization/OrganizationCreate'), 'OrganizationCreate');
 const OrganizationDetail = page(() => import('../pages/organization/OrganizationDetail'), 'OrganizationDetail');
 const OrganizationMembers = page(() => import('../pages/organization/OrganizationMembers'), 'OrganizationMembers');
+const AdmissionManage = page(() => import('../pages/admission/AdmissionManage'), 'AdmissionManage');
+const OrganizationVerificationQueue = page(() => import('../pages/organization/OrganizationVerificationQueue'), 'OrganizationVerificationQueue');
 const OrganizationVerification = page(() => import('../pages/organization/OrganizationVerification'), 'OrganizationVerification');
 
 const ChallengeList = page(() => import('../pages/challenges/ChallengeList'), 'ChallengeList');
@@ -156,6 +159,7 @@ export function AppRoutes() {
           <Route path="roadmaps" element={<RoadmapLibrary />} />
           <Route path="roadmaps/:slug" element={<PublicRoadmap />} />
           <Route path="faq" element={<Faq />} />
+          <Route path="solution" element={<Solution />} />
           <Route path="contact" element={<Contact />} />
           <Route path="privacy" element={<Privacy />} />
           <Route path="terms" element={<Terms />} />
@@ -216,6 +220,8 @@ export function AppRoutes() {
         <Route path="organizations" element={<RequireAuth roles={['student', 'mentor', 'admin', 'organization']}><DashboardLayout /></RequireAuth>}>
           <Route index element={<OrganizationDashboard />} />
           <Route path="create" element={<RequireAuth roles={['organization', 'admin']}><OrganizationCreate /></RequireAuth>} />
+          <Route path="verification" element={<RequireAuth roles={['admin']}><OrganizationVerificationQueue /></RequireAuth>} />
+          <Route path="account" element={<RequireAuth roles={['organization']}><AdminProfile /></RequireAuth>} />
           <Route path=":id" element={<OrganizationDetail />} />
           <Route path=":id/members" element={<RequireAuth roles={['organization', 'admin']}><OrganizationMembers /></RequireAuth>} />
           <Route path=":id/verification" element={<RequireAuth roles={['organization', 'admin']}><OrganizationVerification /></RequireAuth>} />
@@ -269,6 +275,7 @@ export function AppRoutes() {
         {/* ---------- SVC Tech AI Buildathon modules ---------- */}
         <Route path="admission" element={<RequireAuth roles={['student', 'mentor', 'admin', 'organization']}><DashboardLayout /></RequireAuth>}>
           <Route index element={<Institutions />} />
+          <Route path="manage" element={<RequireAuth roles={['admin']}><AdmissionManage /></RequireAuth>} />
           <Route path="chat" element={<AdmissionChat />} />
           <Route path="programmes" element={<Programmes />} />
           <Route path="my-applications" element={<RequireAuth roles={['student']}><MyApplications /></RequireAuth>} />

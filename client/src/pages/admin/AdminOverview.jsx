@@ -62,13 +62,13 @@ export function AdminOverview() {
         <ErrorBoundary variant="section"><ProgressTracker scope="admin" /></ErrorBoundary>
       </div>
       <div className="grid-4 mb-2">
-        <StatCard icon={GraduationCap} label="Students" value={s.totals.students.toLocaleString('en-IN')} hint={`${s.totals.verified} verified email`} />
-        <StatCard icon={UserPlus} label="New this week" value={s.totals.newThisWeek} tone="info" hint={`${total30} in the last 30 days`} />
-        <StatCard icon={Activity} label="Active this week" value={s.totals.activeThisWeek} tone="success" hint={s.totals.students ? `${Math.round((s.totals.activeThisWeek / s.totals.students) * 100)}% of students` : ''} />
-        <StatCard icon={BadgeCheck} label="Avg. readiness" value={`${s.readiness.average}/100`} tone="warning" hint={`${s.readiness.high} job-ready (70+)`} />
-        <StatCard icon={Users} label="Active mentors" value={s.totals.mentors} hint={`${s.totals.mentorships} active mentorships`} />
-        <StatCard icon={Briefcase} label="Open opportunities" value={s.content.opportunities} hint={`${plural(s.engagement.applications, "application")} tracked`} />
-        <StatCard icon={CalendarDays} label="Upcoming sessions" value={s.content.upcomingSessions} hint={`${s.content.communities} communities`} />
+        <StatCard icon={GraduationCap} label="Students" to="/admin/students" value={s.totals.students.toLocaleString('en-IN')} hint={`${s.totals.verified} verified email`} />
+        <StatCard icon={UserPlus} label="New this week" to="/admin/students" value={s.totals.newThisWeek} tone="info" hint={`${total30} in the last 30 days`} />
+        <StatCard icon={Activity} label="Active this week" to="/admin/students" value={s.totals.activeThisWeek} tone="success" hint={s.totals.students ? `${Math.round((s.totals.activeThisWeek / s.totals.students) * 100)}% of students` : ''} />
+        <StatCard icon={BadgeCheck} label="Avg. readiness" to="/admin/students" value={`${s.readiness.average}/100`} tone="warning" hint={`${s.readiness.high} job-ready (70+)`} />
+        <StatCard icon={Users} label="Active mentors" to="/admin/mentors" value={s.totals.mentors} hint={`${s.totals.mentorships} active mentorships`} />
+        <StatCard icon={Briefcase} label="Open opportunities" to="/admin/content" value={s.content.opportunities} hint={`${plural(s.engagement.applications, "application")} tracked`} />
+        <StatCard icon={CalendarDays} label="Upcoming sessions" to="/admin/sessions" value={s.content.upcomingSessions} hint={`${s.content.communities} communities`} />
         <StatCard icon={HeartPulse} label="Wellness check-ins (7d)" value={s.engagement.wellnessCheckins7d} tone="danger" hint={`Avg roadmap progress ${s.engagement.avgRoadmapProgress}%`} />
       </div>
 

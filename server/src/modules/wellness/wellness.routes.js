@@ -62,7 +62,7 @@ router.put('/today', validate({ body: checkinSchema }), async (req, res) => {
   const log = await WellnessLog.findOneAndUpdate(
     { user: req.user._id, day },
     { $set: { ...rest, journal: journal ? encrypt(journal) : '' } },
-    { upsert: true, new: true, runValidators: true },
+    { upsert: true, returnDocument: 'after', runValidators: true },
   ).lean();
   refreshReadiness(req.user._id);
   res.json({ success: true, data: { ...log, journal }, message: 'Check-in saved. Thanks for taking care of yourself!' });

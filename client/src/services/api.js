@@ -140,6 +140,7 @@ export const adminApi = {
   rejectMentor: (id) => unwrap(http.post(`/admin/mentors/${id}/reject`)),
   resendInvite: (id) => unwrap(http.post(`/admin/users/${id}/resend-invite`)),
   createAdmin: (body) => unwrap(http.post('/admin/admins', body)),
+  createOrganizationUser: (body) => unwrap(http.post('/admin/organization-users', body)),
   settings: () => unwrap(http.get('/admin/settings')),
   updateSettings: (body) => unwrap(http.patch('/admin/settings', body)),
   announce: (body) => unwrap(http.post('/admin/announcements', body)),
@@ -310,7 +311,12 @@ export const tagApi = {
 
 /* ---------- Admission ---------- */
 export const admissionApi = {
-  institutions: () => unwrap(http.get('/admission/institutions')),
+  institutions: (params) => unwrap(http.get('/admission/institutions', { params: clean(params) })),
+  createInstitution: (body) => unwrap(http.post('/admission/institutions', body)),
+  createProgramme: (body) => unwrap(http.post('/admission/programmes', body)),
+  knowledge: (params) => unwrap(http.get('/admission/knowledge', { params: clean(params) })),
+  createKnowledge: (body) => unwrap(http.post('/admission/knowledge', body)),
+  approveKnowledge: (id) => unwrap(http.post(`/admission/knowledge/${id}/approve`)),
   institution: (id) => unwrap(http.get(`/admission/institutions/${id}`)),
   programmes: (params) => unwrap(http.get('/admission/programmes', { params: clean(params) })),
   chat: (body) => unwrap(http.post('/admission/chat', body)),
@@ -331,6 +337,7 @@ export const academicApi = {
   manageQuery: (body) => unwrap(http.post('/academic/manage/query', body)),
   manageStudents: (params) => unwrap(http.get('/academic/manage/students', { params: clean(params) })),
   manageStats: () => unwrap(http.get('/academic/manage/stats')),
+  mySummary: () => unwrap(http.get('/academic/me/summary')),
 };
 
 /* ---------- Performance ---------- */

@@ -8,6 +8,8 @@ import { useDocumentTitle, useForm } from '../../hooks';
 import { safeNext } from '../../components/common/RouteGuards';
 import { AuthLayout } from '../../components/layout/AuthLayout';
 import { Alert, Button, Checkbox, PasswordField, TextField } from '../../components/ui';
+import { useQuery } from '@tanstack/react-query';
+import { publicApi } from '../../services/api';
 
 export function Login() {
   useDocumentTitle('Sign in');
@@ -17,6 +19,21 @@ export function Login() {
   const { values, bind, set, setErrors } = useForm({ email: '', password: '', remember: false });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const { data: config } = useQuery({ queryKey: ['public-config'], queryFn: publicApi.config, staleTime: 5 * 60_000 });
+  const demo = config?.data?.demoAccounts || [];
+
+  const quick = async (acc) => {
+    setError('');
+    setLoading(true);
+    try {
+      const res = await login({ email: acc.email, password: acc.password, remember: false });
+      navigate(safeNext(null, res.data.user.role), { replace: true });
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -52,6 +69,17 @@ export function Login() {
           Sign in
         </Button>
       </form>
+      {demo.length > 0 && (
+        <section className="card mt-3" aria-label="Demo accounts" style={{ borderStyle: 'dashed' }}>
+          <p className="small bold mb-1">Evaluating this project? Sign in with one click</p>
+          <div className="grid-2" style={{ gap: 8 }}>
+            {demo.map((a) => (
+              <Button key={a.role} size="sm" disabled={loading} onClick={() => quick(a)}>{a.label}</Button>
+            ))}
+          </div>
+          <p className="xs subtle mb-0 mt-1">Demo mode only — these are sample accounts with fictional data.</p>
+        </section>
+      )}
       <div className="divider-text mt-3 mb-2">New to CareerSaathi?</div>
       <div className="grid-2" style={{ gap: 10 }}>
         <Button to="/register" block>

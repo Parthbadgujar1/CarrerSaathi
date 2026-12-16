@@ -8,7 +8,6 @@ import { Badge, Button } from '../ui';
 
 const TYPE_TONE = { job: 'primary', internship: 'info', hackathon: 'accent', competition: 'accent', scholarship: 'success', workshop: 'warning', event: undefined };
 export const SOURCE_LABEL = {
-  skillnexgen: 'Skill NexGen', internsaathi: 'InternSaathi', naukrisaathi: 'NaukriSaathi', kaushalsaathi: 'KaushalSaathi',
   unstop: 'Unstop', indeed: 'Indeed', linkedin: 'LinkedIn', college: 'College', other: 'Other',
 };
 

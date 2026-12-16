@@ -12,6 +12,7 @@ export function OrganizationDetail() {
   const navigate = useNavigate();
 
   const { data, isLoading, error, refetch } = useQuery({
+    select: (res) => res?.data, // API envelope is { success, data }: pages work with the inner payload
     queryKey: ['organizations', id],
     queryFn: () => organizationApi.get(id),
     enabled: Boolean(id),

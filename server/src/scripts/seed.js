@@ -165,11 +165,11 @@ async function main() {
 
   // ---- Opportunities (demo listings, clearly labelled)
   const opps = [
-    { title: 'Frontend Developer Intern (React)', organization: 'Demo Tech Pvt. Ltd.', type: 'internship', source: 'internsaathi', tracks: ['full-stack-web-development'], mode: 'remote', compensation: '₹10,000/month', deadline: 20 },
-    { title: 'Data Analyst — Fresher', organization: 'Demo Analytics LLP', type: 'job', source: 'naukrisaathi', tracks: ['data-analytics', 'data-science-ai'], mode: 'hybrid', location: 'Pune', compensation: 'As per industry', deadline: 25 },
+    { title: 'Frontend Developer Intern (React)', organization: 'Demo Tech Pvt. Ltd.', type: 'internship', source: 'other', tracks: ['full-stack-web-development'], mode: 'remote', compensation: '₹10,000/month', deadline: 20 },
+    { title: 'Data Analyst — Fresher', organization: 'Demo Analytics LLP', type: 'job', source: 'linkedin', tracks: ['data-analytics', 'data-science-ai'], mode: 'hybrid', location: 'Pune', compensation: 'As per industry', deadline: 25 },
     { title: 'National Student Hackathon 2026', organization: 'Demo Innovation Council', type: 'hackathon', source: 'unstop', tracks: [], mode: 'remote', compensation: 'Prizes worth ₹1,00,000', deadline: 12 },
-    { title: 'HR Operations Intern', organization: 'Demo People Solutions', type: 'internship', source: 'internsaathi', tracks: ['human-resources'], mode: 'onsite', location: 'Chennai', compensation: '₹8,000/month', deadline: 18 },
-    { title: 'Certified Digital Skills Programme', organization: 'KaushalSaathi (demo listing)', type: 'workshop', source: 'kaushalsaathi', tracks: [], mode: 'remote', compensation: 'Free', deadline: 30 },
+    { title: 'HR Operations Intern', organization: 'Demo People Solutions', type: 'internship', source: 'other', tracks: ['human-resources'], mode: 'onsite', location: 'Chennai', compensation: '₹8,000/month', deadline: 18 },
+    { title: 'Certified Digital Skills Programme', organization: 'Demo Skills Academy', type: 'workshop', source: 'college', tracks: [], mode: 'remote', compensation: 'Free', deadline: 30 },
     { title: 'Junior Accountant', organization: 'Demo Finance Associates', type: 'job', source: 'indeed', tracks: ['finance-accounting'], mode: 'onsite', location: 'Mumbai', compensation: '₹2.4–3 LPA', deadline: 15 },
     { title: 'UI/UX Design Challenge', organization: 'Demo Design Guild', type: 'competition', source: 'unstop', tracks: ['ui-ux-design'], mode: 'remote', compensation: 'Internship offers for winners', deadline: 10 },
     { title: 'Merit Scholarship for Women in STEM', organization: 'Demo Education Foundation', type: 'scholarship', source: 'other', tracks: [], mode: 'remote', compensation: '₹50,000', deadline: 40 },

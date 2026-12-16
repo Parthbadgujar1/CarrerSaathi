@@ -60,7 +60,8 @@ const roadmapSchema = new Schema(
 
 roadmapSchema.index({ isPublished: 1, category: 1 });
 roadmapSchema.index({ owner: 1 }, { sparse: true });
-roadmapSchema.index({ canonicalKey: 1, owner: 1 }, { sparse: true, unique: true });
+// Partial, not sparse: private roadmaps have an owner but no canonicalKey and must not collide on (null, owner).
+roadmapSchema.index({ canonicalKey: 1, owner: 1 }, { unique: true, partialFilterExpression: { canonicalKey: { $type: 'string' } } });
 roadmapSchema.index(
   { title: 'text', summary: 'text', keywords: 'text', skills: 'text', roles: 'text' },
   { weights: { title: 10, keywords: 6, roles: 4, skills: 3, summary: 1 } },

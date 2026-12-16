@@ -9,11 +9,11 @@ const router = Router();
 router.use(authenticate);
 
 router.post('/generate', validate({ body: v.generateSchema }), c.generate);
-router.get('/', validate({ query: v.generateSchema }), c.list);
+router.get('/', validate({ query: v.listQuery }), c.list);
+router.get('/resources', validate({ query: v.resourceQuery }), c.listResources);
+router.get('/activities', validate({ query: v.activityQuery }), c.listActivities);
 router.get('/:id', validate({ params: v.idParam }), c.getOne);
 router.post('/resources', authorize(ROLES.ADMIN), validate({ body: v.resourceBodySchema }), c.createResource);
-router.get('/resources', c.listResources);
 router.post('/activities', validate({ body: v.activityBodySchema }), c.logActivity);
-router.get('/activities', validate({ query: v.activityBodySchema }), c.listActivities);
 
 export default router;

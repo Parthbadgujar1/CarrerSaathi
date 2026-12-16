@@ -15,15 +15,28 @@ export async function listOrganizations(query, user) {
   const { page, limit, skip } = getPagination(query, { defaultLimit: 20 });
   const filter = { status: 'active' };
   if (query.type) filter.type = query.type;
-  if (query.verificationStatus) filter.verificationStatus = query.verificationStatus;
   if (query.q) {
     const rx = new RegExp(escapeRegex(query.q), 'i');
     filter.$or = [{ name: rx }, { industry: rx }, { description: rx }];
   }
-  // Non-admins only see public, verified organizations in the directory.
-  if (!user || ![ROLES.ADMIN, ROLES.ORGANIZATION].includes(user.role)) {
-    filter.isPublicProfile = true;
-    filter.verificationStatus = 'verified';
+  // Everyone sees public, verified organizations; people also always see the organisations they own or belong to.
+  if (!user || user.role !== ROLES.ADMIN) {
+    const mineIds = user
+      ? [
+          ...(await OrganizationMember.find({ user: user._id, status: 'active' }).distinct('organization')),
+          ...(await Organization.find({ createdBy: user._id }).distinct('_id')),
+        ]
+      : [];
+    if (query.mine) {
+      filter._id = { $in: mineIds };
+    } else {
+      const visible = { $or: [{ isPublicProfile: true, verificationStatus: 'verified' }, { _id: { $in: mineIds } }] };
+      filter.$and = [...(filter.$and || []), visible];
+      delete filter.verificationStatus; // a typed filter must not widen visibility
+      if (query.verificationStatus) filter.$and.push({ verificationStatus: query.verificationStatus });
+    }
+  } else if (query.mine) {
+    filter.createdBy = user._id;
   }
   const [items, total] = await Promise.all([
     Organization.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
@@ -47,7 +60,7 @@ export async function getOrganization(id, user) {
 export async function createOrganization(data, user) {
   const exists = await Organization.exists({ slug: data.slug });
   if (exists) throw ApiError.conflict('An organization with this slug already exists.', 'DUPLICATE_SLUG');
-  const emailExists = await Organization.exists({ contactEmail: data.contactEmail });
+  const emailExists = data.contactEmail ? await Organization.exists({ contactEmail: data.contactEmail }) : false;
   if (emailExists) throw ApiError.conflict('An organization with this contact email already exists.', 'DUPLICATE_EMAIL');
 
   const org = await Organization.create({ ...data, createdBy: user._id, owner: user._id });
@@ -62,8 +75,7 @@ export async function createOrganization(data, user) {
     canReviewSubmissions: true,
   });
 
-  // Give the user the organization role on their account.
-  await User.updateOne({ _id: user._id }, { $set: { role: ROLES.ORGANIZATION } });
+  // (The creator already has the organization or admin role — never rewrite roles here: that used to demote admins.)
 
   audit({ user, id: 'system' }, 'organization.create', { targetType: 'organization', targetId: org._id });
   return org;
@@ -114,7 +126,7 @@ export async function addMember(organizationId, data, actor) {
   if (!org) throw ApiError.notFound('Organization not found.');
   const isOwner = String(org.createdBy) === String(actor._id);
   const member = await OrganizationMember.findOne({ organization: organizationId, user: actor._id, status: 'active' });
-  const canManage = actor.role === ROLES.ADMIN || isOwner || (member && member.role === 'owner' || member.role === 'admin');
+  const canManage = actor.role === ROLES.ADMIN || isOwner || (member && (member.role === 'owner' || member.role === 'admin'));
   if (!canManage) throw ApiError.forbidden('You cannot add members to this organization.');
   const user = await User.findById(data.user);
   if (!user) throw ApiError.notFound('User not found.');
@@ -143,7 +155,7 @@ export async function addMember(organizationId, data, actor) {
     invitedBy: actor._id,
   });
   await doc.populate('user', 'name email role avatar');
-  notify([data.user], { type: 'info', title: `Joined ${org.name}`, body: `You are now a member of ${org.name}.`, link: `/organization/${org.slug}` });
+  notify([data.user], { type: 'info', title: `Joined ${org.name}`, body: `You are now a member of ${org.name}.`, link: `/organizations/${org._id}` });
   audit({ user: actor, id: 'system' }, 'organization.add-member', { targetType: 'organization-member', targetId: doc._id });
   return doc;
 }
@@ -228,11 +240,11 @@ export async function reviewVerification(verificationId, data, actor) {
     org.verifiedAt = new Date();
     org.verifiedBy = actor._id;
     await org.save();
-    notify([String(org.createdBy)], { type: 'info', title: 'Organization verified', body: `${org.name} is now a verified organization on CareerSaathi.`, link: `/organization/${org.slug}` });
+    notify([String(org.createdBy)], { type: 'info', title: 'Organization verified', body: `${org.name} is now a verified organization on CareerSaathi.`, link: `/organizations/${org._id}` });
   } else {
     org.verificationStatus = 'rejected';
     await org.save();
-    notify([String(org.createdBy)], { type: 'warn', title: 'Verification not approved', body: `Verification for ${org.name} was not approved. ${data.adminNotes || ''}`, link: `/organization/${org.slug}` });
+    notify([String(org.createdBy)], { type: 'warn', title: 'Verification not approved', body: `Verification for ${org.name} was not approved. ${data.adminNotes || ''}`, link: `/organizations/${org._id}` });
   }
   audit({ user: actor, id: 'system' }, 'organization.verify-review', { targetType: 'organization-verification', targetId: doc._id });
   return { verification: doc, organization: org };

@@ -11,6 +11,7 @@ router.use(authenticate);
 // Public (published) industry pulse
 router.get('/', optionalAuth, validate({ query: v.pulseQuery }), c.list);
 router.get('/featured', optionalAuth, c.featured);
+router.get('/moderation', authorize(ROLES.ADMIN), validate({ query: v.pulseQuery }), c.forModeration);
 router.get('/:slug', optionalAuth, validate({ params: v.slugParam }), c.getOne);
 
 // Create (any authenticated user can submit; admin moderates)
@@ -21,7 +22,6 @@ router.put('/:slug', validate({ params: v.slugParam, body: v.pulseUpdateSchema }
 router.delete('/:slug', validate({ params: v.slugParam }), c.remove);
 
 // Moderation (admin only)
-router.get('/moderation', authorize(ROLES.ADMIN), validate({ query: v.pulseQuery }), c.forModeration);
 router.post('/:slug/moderate', authorize(ROLES.ADMIN), validate({ params: v.slugParam, body: v.pulseModerateSchema }), c.moderate);
 
 export default router;

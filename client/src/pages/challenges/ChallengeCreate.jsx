@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../store/auth.store';
-import { challengeApi } from '../../services/api';
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { challengeApi, organizationApi } from '../../services/api';
 import { PageTitle } from '../../components/common/PageTitle';
 import { Card, Button, TextField, SelectField, TextAreaField, Checkbox } from '../../components/ui';
 import toast from 'react-hot-toast';
@@ -19,6 +21,7 @@ export function ChallengeCreate() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const orgs = useQuery({ queryKey: ['organizations', 'mine'], queryFn: () => organizationApi.list({ mine: true, limit: 50 }), select: (r) => r.data.items });
   const [form, setForm] = useState({
     organization: '',
     title: '',
@@ -54,7 +57,7 @@ export function ChallengeCreate() {
     try {
       const body = {
         ...form,
-        organization: form.organization,
+        organization: form.organization || (orgs.data?.length === 1 ? orgs.data[0]._id : ''),
         requiredSkills: form.requiredSkills.split(',').map((s) => s.trim()).filter(Boolean),
         preferredSkills: form.preferredSkills.split(',').map((s) => s.trim()).filter(Boolean),
         deliverables: form.deliverables.split(',').map((s) => s.trim()).filter(Boolean),
@@ -82,7 +85,19 @@ export function ChallengeCreate() {
       <PageTitle title="Create Challenge" subtitle="Publish a real-world industry challenge for students." />
       <Card style={{ maxWidth: 640, margin: '0 auto' }}>
         <form onSubmit={onSubmit} className="stack" style={{ '--gap': '14px' }}>
-          <TextField label="Organization ID" required value={form.organization} onChange={(e) => setForm({ ...form, organization: e.target.value })} placeholder="24-char organization ID" />
+          {orgs.data?.length === 0 ? (
+            <p className="small" role="alert">You have not registered an organisation yet. <Link to="/organizations/create">Register one first</Link>, get it verified, then publish challenges.</p>
+          ) : (
+            <SelectField
+              label="Organization"
+              required
+              placeholder="Choose organisation…"
+              value={form.organization || (orgs.data?.length === 1 ? orgs.data[0]._id : '')}
+              onChange={(e) => setForm({ ...form, organization: e.target.value })}
+              options={(orgs.data || []).map((o) => ({ value: o._id, label: `${o.name}${o.verificationStatus === 'verified' ? '' : ' (not verified yet)'}` }))}
+              hint="Only verified organisations can publish challenges."
+            />
+          )}
           <TextField label="Title" required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="e.g. Build a customer churn prediction model" />
           <TextField label="Slug" required value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') })} placeholder="churn-prediction-challenge" />
           <SelectField label="Type" required value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} options={[{ value: 'project', label: 'Project' }, { value: 'hackathon', label: 'Hackathon' }, { value: 'case-study', label: 'Case Study' }, { value: 'research', label: 'Research' }, { value: 'internship-challenge', label: 'Internship Challenge' }]} />

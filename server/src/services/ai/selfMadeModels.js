@@ -21,9 +21,39 @@ import { escapeRegex } from '../../utils/helpers.js';
 /*  Shared helpers                                                    */
 /* ------------------------------------------------------------------ */
 
+import { bm25Rank, tfidfCosine, terms } from './textSimilarity.js';
+import { INTERVIEW_BANK, interviewFamily, findQuestion } from './interviewBank.js';
+
+const SKILL_ALIASES = {
+  js: 'javascript', 'java script': 'javascript', ts: 'typescript', reactjs: 'react', 'react.js': 'react', node: 'node.js', nodejs: 'node.js', 'node js': 'node.js',
+  py: 'python', ml: 'machine learning', dl: 'deep learning', ai: 'ai', 'ms excel': 'excel', 'microsoft excel': 'excel', powerbi: 'power bi', 'power-bi': 'power bi',
+  postgres: 'postgresql', mongo: 'mongodb', k8s: 'kubernetes', 'rest apis': 'rest api', restapi: 'rest api', 'c plus plus': 'c++', cpp: 'c++', dsa: 'data structures',
+  'ui/ux': 'figma', gcp: 'google cloud', 'github actions': 'ci/cd', cicd: 'ci/cd', 'html5': 'html', 'css3': 'css',
+};
+const canonical = (s) => {
+  const k = String(s || '').trim().toLowerCase();
+  return SKILL_ALIASES[k] || k;
+};
+
+
+const SKILL_ALT = {
+  javascript: ['js'], 'node.js': ['nodejs', 'node'], react: ['reactjs', 'react.js'], 'machine learning': ['ml'], postgresql: ['postgres'], mongodb: ['mongo'],
+  kubernetes: ['k8s'], 'ci/cd': ['cicd', 'github actions'], 'rest api': ['rest apis', 'restful', 'rest'], 'power bi': ['powerbi'], python: ['py'], 'deep learning': ['dl'],
+};
+const escapeRe = (x) => x.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+
+/** Whole-word skill detection ("java" must not match "javascript"; "c" / "r" only count when listed on their own). */
+function hasSkill(lowerText, skill) {
+  if (skill === 'c' || skill === 'r') {
+    const tokens = lowerText.split(/[,;:|\n•·\/()]+/).map((t) => t.trim());
+    return tokens.includes(skill) || new RegExp(`\\b${skill}\\s+(programming|language)\\b`).test(lowerText);
+  }
+  return [skill, ...(SKILL_ALT[skill] || [])].some((n) => new RegExp(`(^|[^a-z0-9+#])${escapeRe(n)}($|[^a-z0-9+#])`).test(lowerText));
+}
+
 function normalizeSkills(list) {
   if (!Array.isArray(list)) return [];
-  return list.map((s) => String(s || '').trim().toLowerCase()).filter(Boolean);
+  return list.map(canonical).filter(Boolean);
 }
 
 function tokenize(text) {
@@ -205,7 +235,7 @@ export function analyzeResume({ resumeText, jobDescription, studentSkills }) {
     'blockchain','solidity','arduino','raspberry pi','matlab','r','spss','sas',
   ];
 
-  const foundSkills = knownSkills.filter((s) => lower.includes(s.toLowerCase()));
+  const foundSkills = knownSkills.filter((s) => hasSkill(lower, s));
 
   // Measurable achievement detection (numbers, %, $, ₹)
   const measurablePattern = /(\d+(?:\.\d+)?\s*(%|percent|₹|rs|rupees|\$|usd|inr|k|million|billion|lakh)|increased|reduced|improved|decreased|saved|generated|led|managed|created|built|developed|launched)/gi;
@@ -240,12 +270,13 @@ export function analyzeResume({ resumeText, jobDescription, studentSkills }) {
   let jobMatchedSkills = [];
   if (jobDescription) {
     const jdLower = String(jobDescription).toLowerCase();
-    const jdSkills = knownSkills.filter((s) => jdLower.includes(s.toLowerCase()));
+    const jdSkills = knownSkills.filter((s) => hasSkill(jdLower, s));
     jobMatchedSkills = jdSkills.filter((s) => foundSkills.includes(s));
     jobMissingSkills = jdSkills.filter((s) => !foundSkills.includes(s));
-    jobMatchScore = jdSkills.length
-      ? Math.round((jobMatchedSkills.length / jdSkills.length) * 100)
-      : null;
+    const coverage = jdSkills.length ? jobMatchedSkills.length / jdSkills.length : null;
+    const similarity = tfidfCosine(text, String(jobDescription)); // wording overlap beyond the fixed skill list
+    // Hybrid: 65 % required-skill coverage + 35 % TF-IDF similarity (falls back to similarity alone if no known skills are named).
+    jobMatchScore = coverage === null ? Math.round(Math.min(1, similarity * 2) * 100) : Math.round((0.65 * coverage + 0.35 * Math.min(1, similarity * 2)) * 100);
   }
 
   const suggestions = [];
@@ -284,15 +315,12 @@ export function analyzeResume({ resumeText, jobDescription, studentSkills }) {
  * knowledgeBase: [{ id, institution, programme, title, content, source, validUntil }]
  */
 export function retrieveAdmissionKnowledge({ question, knowledgeBase, limit = 5 }) {
-  const qTokens = new Set(tokenize(question));
-  const scored = knowledgeBase.map((doc) => {
-    const content = `${doc.title || ''} ${doc.content || ''}`.toLowerCase();
-    let matches = 0;
-    for (const t of qTokens) if (content.includes(t)) matches += 1;
-    return { doc, score: matches };
-  });
-  scored.sort((a, b) => b.score - a.score);
-  return scored.filter((s) => s.score > 0).slice(0, limit).map((s) => s.doc);
+  const texts = knowledgeBase.map((d) => `${d.title || ''} ${d.title || ''} ${d.programme || ''} ${d.institution || ''} ${d.content || ''}`); // title counted twice = boosted
+  const ranked = bm25Rank(question, texts);
+  if (!ranked.length) return [];
+  const top = ranked[0].score;
+  // keep results that are reasonably close to the best one (drops weak, coincidental matches)
+  return ranked.filter((r) => r.score >= top * 0.2).slice(0, limit).map((r) => ({ ...knowledgeBase[r.index], relevance: Number((r.score / top).toFixed(2)), rawScore: Number(r.score.toFixed(2)) }));
 }
 
 /**
@@ -307,7 +335,8 @@ export function buildAdmissionAnswer({ question, chunks, studentProfile, useLLM 
     question,
     answer: '',
     sources: chunks.map((c) => ({ institution: c.institution, programme: c.programme, title: c.title, source: c.source })),
-    confidence: chunks.length ? Math.min(90, 60 + chunks.length * 5) : 10,
+    // Confidence comes from retrieval strength (BM25 score of the best passage), not from how many passages matched.
+    confidence: chunks.length ? Math.min(92, Math.round(35 + Math.min(chunks[0].rawScore ?? 4, 12) * 4.5)) : 10,
     generatedBy: 'self-made',
     missingInfo: [],
   };
@@ -322,12 +351,12 @@ export function buildAdmissionAnswer({ question, chunks, studentProfile, useLLM 
   const lines = [];
   lines.push(`Based on the approved admission documents available:`);
   for (const c of chunks) {
-    lines.push(`- ${c.institution} — ${c.programme || 'Programme'}: ${c.title}.`);
-    if (c.content) lines.push(`  ${c.content.slice(0, 300)}...`);
+    lines.push(`• ${c.title} (${c.institution})`);
+    if (c.content) lines.push(`  ${c.content.length > 320 ? `${c.content.slice(0, 320).replace(/\s+\S*$/, '')}…` : c.content}`);
   }
 
   if (studentProfile?.education?.qualification) {
-    lines.push(`\nFor your background (${studentProfile.education.qualification}), please verify eligibility against each programme above.`);
+    lines.push(`\nFor your background (${studentProfile.education.qualification}), please confirm eligibility with the admissions office before applying.`);
   }
 
   answer.answer = lines.join('\n');
@@ -338,117 +367,195 @@ export function buildAdmissionAnswer({ question, chunks, studentProfile, useLLM 
 /*  Model 4: Interview Assistant (self-made question gen + eval)      */
 /* ------------------------------------------------------------------ */
 
-const INTERVIEW_QUESTIONS = {
-  'software-developer': [
-    { q: 'Explain the difference between == and === in JavaScript.', type: 'technical', difficulty: 'easy' },
-    { q: 'What is a closure in JavaScript? Give an example.', type: 'technical', difficulty: 'medium' },
-    { q: 'How does the event loop work in Node.js?', type: 'technical', difficulty: 'medium' },
-    { q: 'Tell me about yourself and why you want this role.', type: 'hr', difficulty: 'easy' },
-    { q: 'Describe a challenging bug you fixed and how.', type: 'behavioural', difficulty: 'medium' },
-  ],
-  'data-analyst': [
-    { q: 'What is the difference between INNER JOIN and LEFT JOIN in SQL?', type: 'technical', difficulty: 'easy' },
-    { q: 'How do you handle missing values in a dataset?', type: 'technical', difficulty: 'medium' },
-    { q: 'Describe a data project you worked on and the impact.', type: 'behavioural', difficulty: 'medium' },
-    { q: 'Tell me about yourself.', type: 'hr', difficulty: 'easy' },
-    { q: 'How would you explain a correlation to a non-technical stakeholder?', type: 'hr', difficulty: 'medium' },
-  ],
-  'default': [
-    { q: 'Tell me about yourself.', type: 'hr', difficulty: 'easy' },
-    { q: 'Why are you interested in this role?', type: 'hr', difficulty: 'easy' },
-    { q: 'Describe a project you are proud of.', type: 'behavioural', difficulty: 'medium' },
-    { q: 'What are your strengths and weaknesses?', type: 'hr', difficulty: 'easy' },
-    { q: 'Where do you see yourself in 3 years?', type: 'hr', difficulty: 'medium' },
-  ],
-};
-
-export function generateInterviewQuestions({ role, count = 5, difficulty = 'medium', studentProfile }) {
-  const pool = INTERVIEW_QUESTIONS[role] || INTERVIEW_QUESTIONS.default;
-  const shuffled = [...pool].sort(() => Math.random() - 0.5);
-  const filtered = difficulty === 'all' ? shuffled : shuffled.filter((q) => q.difficulty === difficulty || q.difficulty === 'easy');
-  return filtered.slice(0, count).map((q, i) => ({ id: `q${i + 1}`, ...q }));
+export function generateInterviewQuestions({ role, count = 5, difficulty = 'medium' }) {
+  const family = interviewFamily(role);
+  const shuffle = (arr) => [...arr].sort(() => Math.random() - 0.5);
+  const fits = (q) => difficulty === 'all' || q.difficulty === difficulty || q.difficulty === 'easy' || (difficulty === 'hard' && q.difficulty === 'medium');
+  // ~2/3 role-specific questions, the rest general HR / behavioural, so every session feels like a real interview
+  const roleQs = family === 'default' ? [] : shuffle(INTERVIEW_BANK[family].filter(fits));
+  const general = shuffle(INTERVIEW_BANK.default.filter(fits));
+  const nRole = family === 'default' ? 0 : Math.min(roleQs.length, Math.ceil(count * 0.67));
+  const picked = [...roleQs.slice(0, nRole), ...general.slice(0, count - nRole)];
+  const fill = shuffle([...roleQs, ...general]).filter((q) => !picked.includes(q));
+  while (picked.length < count && fill.length) picked.push(fill.shift());
+  return picked.slice(0, count).map(({ q, type, difficulty: d }, i) => ({ id: `q${i + 1}`, q, type, difficulty: d }));
 }
 
-export function evaluateInterviewAnswer({ question, answer, role }) {
-  const lower = String(answer || '').toLowerCase();
-  const qLower = String(question || '').toLowerCase();
+const FILLER = /\b(um+|uh+|basically|actually|you know|kind of|sort of|like i said)\b/g;
+const ACTION = /\b(i (built|led|created|designed|developed|fixed|implemented|analy[sz]ed|improved|reduced|increased|organi[sz]ed|solved|launched|decided|learned|tested))\b/;
 
-  // Heuristic scoring based on length, keywords, structure
-  let score = 40; // base
-  if (lower.length > 30) score += 15;
-  if (lower.length > 80) score += 10;
-  if (/because|since|for example|such as|e.g./i.test(lower)) score += 10; // explanation
-  if (/first|second|then|finally|in conclusion/i.test(lower)) score += 10; // structure
-  score = Math.min(100, score);
+/**
+ * Rubric-based answer evaluation (0-100):
+ *   relevance 40  key points of a good answer covered (+ similarity to a model answer)
+ *   structure 25  explanation + example for technical answers; situation→action→result (STAR) for behavioural ones
+ *   specificity 20  numbers, outcomes, named tools — concrete rather than vague
+ *   depth 15  enough substance without rambling
+ * Every sub-score drives a specific feedback sentence, so the student learns *what* to change.
+ */
+export function evaluateInterviewAnswer({ question, answer, role }) {
+  const text = String(answer || '').trim();
+  const lower = text.toLowerCase();
+  const words = lower.split(/\s+/).filter(Boolean);
+  const item = findQuestion(question);
+  const type = item?.type || 'technical';
+
+  if (words.length < 3) {
+    return { score: 5, maxScore: 100, feedback: 'No real answer was given. Even a short attempt helps — start with one clear sentence, then add a reason or an example.', strengths: [], improvements: ['Write at least 3–4 sentences', 'Start with a direct one-line answer'], suggestedBetterAnswer: item?.ideal || generateSuggestedAnswer(question, role), breakdown: { relevance: 0, structure: 0, specificity: 0, depth: 0 }, generatedBy: 'self-made' };
+  }
+
+  // relevance (0-40)
+  let coverage = 0.5, missing = [];
+  if (item?.keywords?.length) {
+    const answerTerms = terms(lower);
+    // a key point counts when the word (or a stem of it, e.g. fail/failure/failed) appears in the answer
+    const hit = item.keywords.filter((k) => lower.includes(k.toLowerCase()) || answerTerms.some((t) => k.length >= 5 && t.length >= 4 && (t.startsWith(k.slice(0, 4).toLowerCase()) || k.toLowerCase().startsWith(t.slice(0, 4)))));
+    coverage = hit.length / item.keywords.length;
+    missing = item.keywords.filter((k) => !hit.includes(k));
+  }
+  const similarity = item?.ideal ? Math.min(1, tfidfCosine(text, item.ideal) * 2.2) : coverage;
+  const relevance = Math.round(40 * (0.65 * coverage + 0.35 * similarity));
+
+  // structure (0-25)
+  let structure = 0;
+  const hasExample = /(for example|for instance|such as|e\.g\.|in my project|i once|when i)/.test(lower);
+  const hasReason = /(because|since|so that|therefore|which means|as a result|this is why)/.test(lower);
+  const hasOrder = /(first|second|then|next|finally|lastly|after that)/.test(lower);
+  if (type === 'behavioural' || type === 'scenario') {
+    const star = [/(situation|when i|during|in my|at (my|the)|once)/, /(task|goal|needed to|had to|responsible|my role)/, ACTION, /(result|outcome|as a result|reduced|increased|improved|saved|delivered|learned|lesson)/];
+    structure = Math.round(25 * (star.filter((r) => r.test(lower)).length / 4));
+  } else {
+    structure = (hasExample ? 10 : 0) + (hasReason ? 8 : 0) + (hasOrder ? 4 : 0) + (words.length > 25 ? 3 : 0);
+  }
+  structure = Math.min(25, structure);
+
+  // specificity (0-20)
+  const numbers = (text.match(/\d+(\.\d+)?\s?(%|percent|x|ms|seconds?|days?|weeks?|users?|students?|k|lakh|rs)?/gi) || []).length;
+  const named = (text.match(/\b[A-Z][a-zA-Z+#.]{2,}\b/g) || []).length;
+  // For concept questions a concrete example is what makes an answer specific; for stories it is numbers, tools and actions.
+  const specificity = type === 'technical'
+    ? Math.min(20, (hasExample ? 10 : 0) + numbers * 4 + Math.min(named, 4) * 2 + (similarity > 0.5 ? 4 : 0))
+    : Math.min(20, numbers * 5 + Math.min(named, 4) * 2 + (ACTION.test(lower) ? 4 : 0));
+
+  // depth (0-15)
+  const n = words.length;
+  let depth = n < 15 ? 2 : n < 30 ? 6 : n < 50 ? 10 : n <= 220 ? 15 : 10;
+  const fillerHits = (lower.match(FILLER) || []).length;
+  depth = Math.max(0, depth - Math.min(5, fillerHits * 2));
+
+  const score = Math.max(5, Math.min(100, relevance + structure + specificity + depth));
 
   const feedback = [];
-  if (score >= 80) feedback.push('Strong answer with good explanation and structure.');
-  else if (score >= 60) feedback.push('Decent answer. Add more specific examples.');
-  else feedback.push('Answer is brief. Try to explain your thinking with a concrete example.');
+  feedback.push(score >= 80 ? 'Strong answer — relevant, well structured and specific.' : score >= 60 ? 'A decent answer that can be sharper.' : 'The answer needs more substance and structure.');
+  if (item?.keywords?.length) feedback.push(missing.length ? `You covered ${item.keywords.length - missing.length} of ${item.keywords.length} key points; also mention: ${missing.slice(0, 3).join(', ')}.` : 'You covered all the key points.');
+  if (structure < 14) feedback.push(type === 'behavioural' || type === 'scenario' ? 'Use the STAR flow: Situation, Task, Action, Result.' : 'Add a reason ("because…") and a concrete example.');
+  if (specificity < 8) feedback.push('Add something measurable — a number, a tool you used or a result you achieved.');
+  if (n < 30) feedback.push('Expand your answer — aim for 4–6 sentences.');
+  if (fillerHits > 1) feedback.push('Cut filler words such as "basically" and "actually".');
 
-  if (!/because|for example/i.test(lower)) feedback.push('Add reasoning or an example to support your answer.');
-  if (lower.length < 40) feedback.push('Expand your answer — aim for 2–4 sentences.');
-
-  const strengths = score >= 70 ? ['Clear communication', 'Relevant content'] : ['Attempted the question'];
-  const improvements = score < 80 ? ['Add specific examples', 'Explain the "why" behind your answer'] : [];
+  const strengths = [];
+  if (coverage >= 0.6) strengths.push('Covers the important points');
+  if (structure >= 15) strengths.push(type === 'behavioural' || type === 'scenario' ? 'Clear situation → action → result flow' : 'Explains with reasoning and an example');
+  if (specificity >= 10) strengths.push('Specific and measurable');
+  if (n >= 50 && n <= 220) strengths.push('Right level of detail');
+  const improvements = [];
+  if (coverage < 0.6) improvements.push('Cover the core concepts the interviewer expects');
+  if (structure < 14) improvements.push(type === 'behavioural' || type === 'scenario' ? 'Follow the STAR structure' : 'Give a reason and an example');
+  if (specificity < 8) improvements.push('Quantify your impact');
+  if (n < 30) improvements.push('Add more detail');
 
   return {
-    score,
-    maxScore: 100,
-    feedback: feedback.join(' '),
-    strengths,
-    improvements,
-    suggestedBetterAnswer: generateSuggestedAnswer(question, role),
-    generatedBy: 'self-made',
+    score, maxScore: 100, feedback: feedback.join(' '), strengths: strengths.length ? strengths : ['Attempted the question'], improvements,
+    suggestedBetterAnswer: item?.ideal || generateSuggestedAnswer(question, role),
+    breakdown: { relevance, structure, specificity, depth }, generatedBy: 'self-made',
   };
 }
 
-function generateSuggestedAnswer(question, role) {
+function generateSuggestedAnswer(question) {
   const q = String(question).toLowerCase();
   if (q.includes('strength')) return 'One of my strengths is quickly learning new technologies. For example, I picked up React in two weeks and built a project with it.';
-  if (q.includes('weakness')) return 'I sometimes spend too much time perfecting details. I am now using timeboxing to balance quality and delivery.';
-  if (q.includes('tell me about yourself')) return 'I am a final-year student passionate about building practical projects. I have worked on [project] and enjoy solving real problems with code.';
-  if (q.includes('sql') || q.includes('join')) return 'INNER JOIN returns matching rows from both tables. LEFT JOIN returns all rows from the left table plus matches from the right.';
-  if (q.includes('closure')) return 'A closure is a function that remembers variables from its outer scope even after the outer function returns.';
-  return 'A strong answer would include a clear explanation, a concrete example, and the outcome or lesson learned.';
+  if (q.includes('weakness')) return 'I sometimes spend too much time perfecting details. I now use timeboxing to balance quality and delivery.';
+  return 'A strong answer gives a direct one-line answer first, explains the reasoning, adds a concrete example from your own work, and ends with the result or what you learned.';
 }
 
 /* ------------------------------------------------------------------ */
 /*  Model 5: Learning Path Generator (adaptive, self-made)            */
 /* ------------------------------------------------------------------ */
 
-export function generateLearningPath({ student, targetRole, roles, resources, weeks = 4 }) {
-  const role = roles.find((r) => r.slug === targetRole || r.title === targetRole) || {};
-  const reqSkills = normalizeSkills(role.requiredSkills || []);
+/**
+ * Personalised learning path built from the curated roadmap library:
+ *   1. target role -> the roadmap(s) that lead to it (role.suitableTracks, else BM25 over roadmap text)
+ *   2. skill gap   -> required/preferred skills of the role the student does not have yet
+ *   3. steps       -> every roadmap step scored by how many gap skills it teaches (+ projects), already-completed steps dropped
+ *   4. schedule    -> best steps kept in prerequisite order and spread over the weeks, finishing with a project
+ */
+export function generateLearningPath({ student, targetRole, roles = [], resources = [], roadmaps = [], completedKeys = [], weeks = 4 }) {
+  const role = roles.find((r) => r.slug === targetRole || String(r.title).toLowerCase() === String(targetRole).toLowerCase())
+    || roles[bm25Rank(targetRole, roles.map((r) => `${r.title} ${r.domain} ${(r.requiredSkills || []).join(' ')}`))[0]?.index] || {};
+  const roleTitle = role.title || targetRole;
   const studentSkills = normalizeSkills(student.skills);
-  const missing = reqSkills.filter((s) => !studentSkills.includes(s));
+  const wanted = normalizeSkills([...(role.requiredSkills || []), ...(role.preferredSkills || []).slice(0, 3)]);
+  const gaps = wanted.filter((sk) => !studentSkills.includes(sk));
 
-  // Prerequisite ordering: simpler skills first (heuristic)
-  const orderedMissing = missing.slice(0, weeks * 2);
+  // 1. pick the roadmap
+  let roadmap = roadmaps.find((r) => (role.suitableTracks || []).includes(r.slug));
+  if (!roadmap && roadmaps.length) {
+    const hit = bm25Rank(`${roleTitle} ${wanted.join(' ')}`, roadmaps.map((r) => `${r.title} ${(r.roles || []).join(' ')} ${(r.skills || []).join(' ')} ${(r.keywords || []).join(' ')}`))[0];
+    roadmap = hit ? roadmaps[hit.index] : null;
+  }
 
-  const path = {
-    targetRole: role.title || targetRole,
-    durationWeeks: weeks,
-    generatedBy: 'self-made',
-    currentSkills: studentSkills,
-    skillGaps: missing,
-    weeks: [],
-  };
+  // 2-3. score steps
+  const done = new Set(completedKeys);
+  const flat = [];
+  (roadmap?.phases || []).forEach((phase) => (phase.steps || []).forEach((step) => flat.push({ phase: phase.title, step })));
+  const scored = flat.map(({ phase, step }, i) => {
+    const text = `${step.title} ${step.description || ''} ${(step.resources || []).map((r) => r.title).join(' ')}`.toLowerCase();
+    const covers = gaps.filter((g) => hasSkill(text, g));
+    return { phase, step, i, covers, score: covers.length * 3 + (step.isProject ? 1.5 : 0) + (flat.length - i) * 0.01, done: done.has(step.key) };
+  }).filter((x) => !x.done);
 
+  const slots = Math.max(weeks, Math.min(scored.length, weeks * 2));
+  const project = scored.filter((x) => x.step.isProject).sort((a, b) => b.score - a.score)[0];
+  const chosen = scored.filter((x) => x !== project).sort((a, b) => b.score - a.score).slice(0, Math.max(0, slots - (project ? 1 : 0)))
+    .sort((a, b) => a.i - b.i); // back to prerequisite order
+  if (project) chosen.push(project);
+
+  // 4. spread over weeks
+  const planWeeks = [];
+  const perWeek = Math.max(1, Math.ceil(chosen.length / weeks));
   for (let w = 1; w <= weeks; w++) {
-    const weekSkills = orderedMissing.slice((w - 1) * 2, w * 2);
-    const weekResources = resources.filter((r) => weekSkills.some((s) => r.skills?.includes(s))).slice(0, 3);
-    path.weeks.push({
+    const items = chosen.slice((w - 1) * perWeek, w * perWeek);
+    const skills = [...new Set(items.flatMap((x) => x.covers))];
+    const activities = items.map((x) => ({
+      title: x.step.title, description: x.step.description || '', phase: x.phase, isProject: Boolean(x.step.isProject),
+      hours: x.step.isProject ? 10 : 6, skills: x.covers,
+      resources: (x.step.resources || []).slice(0, 3).map((r) => ({ title: r.title, url: r.url, type: r.type, free: r.free })),
+    }));
+    const flatRes = activities.flatMap((a) => a.resources).slice(0, 4);
+    const extra = !items.length ? resources.filter((r) => gaps.some((g) => r.skills?.includes(g))).slice(0, 3).map((r) => ({ title: r.title, url: r.url, type: r.type })) : [];
+    planWeeks.push({
       week: w,
-      focus: weekSkills.length ? weekSkills.join(', ') : 'Review and practice',
-      skills: weekSkills,
-      resources: weekResources.map((r) => ({ title: r.title, url: r.url, type: r.type })),
-      quiz: `Week ${w} quiz on ${weekSkills.join(', ') || 'covered topics'}`,
-      project: weekSkills.length ? `Mini project applying ${weekSkills[0]}` : 'Capstone review',
+      focus: items.length ? (skills.length ? skills.join(', ') : items[0].phase) : 'Revise, practise and polish your portfolio',
+      skills,
+      activities,
+      resources: flatRes.length ? flatRes : extra,
+      project: activities.find((a) => a.isProject)?.title || (skills[0] ? `Mini project applying ${skills[0]}` : 'Review what you built and fix the gaps'),
+      quiz: skills.length ? `Self-check: explain ${skills.slice(0, 3).join(', ')} in your own words and build one small example.` : 'Self-check: re-do one earlier exercise without looking at the notes.',
+      hours: activities.reduce((s, a) => s + a.hours, 0) || 4,
     });
   }
 
-  return path;
+  return {
+    targetRole: roleTitle,
+    durationWeeks: weeks,
+    generatedBy: 'self-made',
+    currentSkills: studentSkills,
+    skillGaps: gaps,
+    roadmap: roadmap ? { slug: roadmap.slug, title: roadmap.title } : null,
+    rationale: roadmap
+      ? `Built from the "${roadmap.title}" roadmap. ${gaps.length ? `Steps that teach your ${gaps.length} missing skill(s) (${gaps.slice(0, 4).join(', ')}) are prioritised, in prerequisite order,` : 'You already have the core skills, so the plan focuses on depth and projects,'} and the plan ends with a portfolio project.`
+      : 'No matching roadmap was found, so the plan lists your skill gaps with general resources.',
+    weeks: planWeeks,
+  };
 }
 
 /* ------------------------------------------------------------------ */

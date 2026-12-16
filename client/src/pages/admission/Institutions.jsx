@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 
 export function Institutions() {
   const { data, isLoading, error, refetch } = useQuery({
+    select: (res) => res?.data, // API envelope is { success, data }: pages work with the inner payload
     queryKey: ['admission', 'institutions'],
     queryFn: () => admissionApi.institutions(),
   });

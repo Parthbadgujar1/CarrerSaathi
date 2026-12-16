@@ -64,8 +64,8 @@ export const templates = {
 
   mentorInvite: ({ name, url, invitedBy, role = 'mentor' }) =>
     build(
-      `You're invited to join ${env.APP_NAME} as ${{ admin: 'an admin', student: 'a student' }[role] || 'a mentor'}`,
-      `<p>Hi ${esc(name)},</p><p>${esc(invitedBy)} has added you as ${{ admin: 'an administrator', student: 'a student' }[role] || 'a mentor'} on ${esc(env.APP_NAME)}. Set your password to activate your account${role === 'mentor' ? ' and start guiding students' : ''}.</p><p>${button(url, 'Activate account')}</p><p style="color:#475569;font-size:13px">This invitation expires in 72 hours.</p>`,
+      `You're invited to join ${env.APP_NAME} as ${{ admin: 'an admin', student: 'a student', organization: 'an organization partner' }[role] || 'a mentor'}`,
+      `<p>Hi ${esc(name)},</p><p>${esc(invitedBy)} has added you as ${{ admin: 'an administrator', student: 'a student', organization: 'an organization partner (post challenges and review student work)' }[role] || 'a mentor'} on ${esc(env.APP_NAME)}. Set your password to activate your account${role === 'mentor' ? ' and start guiding students' : ''}.</p><p>${button(url, 'Activate account')}</p><p style="color:#475569;font-size:13px">This invitation expires in 72 hours.</p>`,
     ),
 
   mentorApproved: ({ name, url }) =>

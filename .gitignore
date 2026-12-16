@@ -2,12 +2,15 @@
 **/node_modules/
 **/venv/
 **/.venv*/
-client/dist/
+**/dist/
+**/build/
 
-# secrets — never commit
+# Local environment and secrets
 .env
 .env.*
 !.env.example
+*.local
+.envrc
 
 # Python caches and test output
 __pycache__/

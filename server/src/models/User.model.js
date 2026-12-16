@@ -85,6 +85,11 @@ const userSchema = new Schema(
     education: { type: educationSchema, default: () => ({}) },
     address: { type: addressSchema, default: () => ({}) },
     careerTracks: [{ type: String, trim: true, maxlength: 80 }],
+    aiQuota: {
+      unlimited: { type: Boolean, default: false },
+      unlimitedUntil: Date,
+      credits: { type: Number, default: 0, min: 0 },
+    },
     skills: [{ type: String, trim: true, maxlength: 50 }],
     interests: [{ type: String, trim: true, maxlength: 50 }],
     links: {

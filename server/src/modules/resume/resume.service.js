@@ -3,6 +3,7 @@ import { ApiError } from '../../utils/ApiError.js';
 import { intelligence } from '../../services/intelligence/intelligence.service.js';
 import { audit } from '../../services/audit.service.js';
 import { getPagination, paginated } from '../../utils/helpers.js';
+import { scopeToStudents, assertCanAccessStudent } from '../../utils/access.js';
 
 export async function uploadResume({ fileName, fileUrl, fileType, extractedText }, user) {
   if (user.role !== 'student') throw ApiError.forbidden('Only students can upload resumes.');
@@ -42,8 +43,7 @@ export async function analyzeResumeIntelligence({ resumeText, jobDescription, st
 
 export async function listAnalyses(query, user) {
   const { page, limit, skip } = getPagination(query, { defaultLimit: 30 });
-  const filter = user.role === 'student' ? { student: user._id } : {};
-  if (query.student) filter.student = query.student;
+  const filter = await scopeToStudents({}, user, query.student);
   const [items, total] = await Promise.all([
     ResumeAnalysis.find(filter).populate('student', 'name email').sort({ analysedAt: -1 }).skip(skip).limit(limit).lean(),
     ResumeAnalysis.countDocuments(filter),
@@ -54,6 +54,6 @@ export async function listAnalyses(query, user) {
 export async function getAnalysis(id, user) {
   const item = await ResumeAnalysis.findById(id).populate('student', 'name email').lean();
   if (!item) throw ApiError.notFound('Analysis not found.');
-  if (user.role === 'student' && String(item.student._id) !== String(user._id)) throw ApiError.forbidden();
+  await assertCanAccessStudent(user, item.student?._id || item.student);
   return item;
 }

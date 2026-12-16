@@ -1,0 +1,100 @@
+{
+  "dataset": {
+    "rows": 3000,
+    "features": [
+      "attendance",
+      "previous_marks",
+      "internal_avg",
+      "assignment_completion",
+      "recent_trend",
+      "study_hours_per_week",
+      "backlogs"
+    ],
+    "synthetic": true,
+    "seed": 2026,
+    "class_share": {
+      "on-track": 0.536,
+      "moderate-risk": 0.391,
+      "needs-attention": 0.073
+    }
+  },
+  "classifier": {
+    "cv_macro_f1": {
+      "logistic_regression": 0.7874,
+      "random_forest": 0.7779,
+      "gradient_boosting": 0.7706
+    },
+    "selected": "logistic_regression",
+    "test_accuracy": 0.8367,
+    "test_macro_f1": 0.7884,
+    "baseline_rule_accuracy": 0.5867,
+    "baseline_rule_macro_f1": 0.5864,
+    "classes": [
+      "on-track",
+      "moderate-risk",
+      "needs-attention"
+    ],
+    "confusion_matrix": [
+      [
+        297,
+        24,
+        0
+      ],
+      [
+        49,
+        177,
+        9
+      ],
+      [
+        0,
+        16,
+        28
+      ]
+    ],
+    "per_class": {
+      "moderate-risk": {
+        "precision": 0.816,
+        "recall": 0.753,
+        "f1-score": 0.783
+      },
+      "needs-attention": {
+        "precision": 0.757,
+        "recall": 0.636,
+        "f1-score": 0.691
+      },
+      "on-track": {
+        "precision": 0.858,
+        "recall": 0.925,
+        "f1-score": 0.891
+      }
+    }
+  },
+  "regressor": {
+    "cv_mae": {
+      "ridge": 4.43,
+      "gradient_boosting": 4.479
+    },
+    "selected": "ridge",
+    "test_mae": 4.324,
+    "test_r2": 0.8485,
+    "baseline_mean_mae": 11.386
+  },
+  "feature_importance_mae_increase": {
+    "previous_marks": 2.048,
+    "backlogs": 1.149,
+    "internal_avg": 1.097,
+    "recent_trend": 0.948,
+    "study_hours_per_week": 0.628,
+    "attendance": 0.597,
+    "assignment_completion": 0.302
+  },
+  "medians": {
+    "attendance": 77.9,
+    "previous_marks": 61.3,
+    "internal_avg": 59.7,
+    "assignment_completion": 75.1,
+    "recent_trend": -2.1,
+    "study_hours_per_week": 11.0,
+    "backlogs": 1.0
+  }
+}

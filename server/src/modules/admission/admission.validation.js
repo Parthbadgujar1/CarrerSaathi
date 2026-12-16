@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { objectId, text, optionalUrl, pagination } from '../../utils/schemas.js';
+import { objectId, text, optionalUrl, pagination, boolish } from '../../utils/schemas.js';
 
 export const idParam = z.object({ id: objectId });
 
@@ -36,5 +36,31 @@ export const programmeQuery = z.object({
   q: text(100).optional(),
   institution: objectId.optional(),
   level: z.enum(['diploma', 'ug', 'pg', 'phd', 'certification']).optional(),
-  isActive: z.boolean().optional(),
+  isActive: boolish.optional(),
+});
+
+const slug = z.string().trim().toLowerCase().min(3).max(120).regex(/^[a-z0-9-]+$/, 'Use lowercase letters, numbers and hyphens');
+
+export const institutionBodySchema = z.object({
+  name: text(160, 3),
+  slug,
+  type: z.enum(['university', 'college', 'polytechnic', 'school', 'online']).default('college'),
+  description: text(2000).optional().default(''),
+  website: optionalUrl.default(''),
+  location: text(160).optional().default(''),
+  isVerified: boolish.optional().default(true), // created by an admin, so trusted
+});
+
+export const programmeBodySchema = z.object({
+  institution: objectId,
+  name: text(160, 3),
+  slug,
+  level: z.enum(['diploma', 'ug', 'pg', 'phd', 'certification']).default('ug'),
+  duration: text(80).optional().default(''),
+  eligibility: text(1000).optional().default(''),
+  documentsRequired: z.array(text(120)).max(20).default([]),
+  deadline: z.coerce.date().optional().nullable(),
+  fee: text(120).optional().default(''),
+  seats: z.coerce.number().int().min(0).optional().nullable(),
+  isActive: boolish.optional().default(true),
 });

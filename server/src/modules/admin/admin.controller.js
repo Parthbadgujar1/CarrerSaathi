@@ -107,7 +107,7 @@ export async function assignMentor(req, res) {
   const m = await Mentorship.findOneAndUpdate(
     { student: student._id, mentor: mentor._id },
     { $set: { status: 'active', assignedBy: req.user._id, respondedAt: new Date() } },
-    { upsert: true, new: true },
+    { upsert: true, returnDocument: 'after' },
   );
   await getOrCreateDirect(mentor, student._id).catch(() => {});
   notify(student._id, { type: 'mentorship', title: `${mentor.name} is now your mentor`, body: 'Say hello in Connect!', link: '/app/connect' });
@@ -168,6 +168,15 @@ export async function createMentor(req, res) {
 export async function createAdmin(req, res) {
   const { user, inviteLink } = await inviteStaff(req, req.body, ROLES.ADMIN);
   res.status(201).json({ success: true, data: { user, inviteLink }, message: `Admin invitation created for ${user.email}.` });
+}
+
+export async function createOrganizationUser(req, res) {
+  const { user, inviteLink } = await inviteStaff(req, req.body, ROLES.ORGANIZATION);
+  res.status(201).json({
+    success: true,
+    data: { user, inviteLink, emailDelivery: env.smtpConfigured ? 'smtp' : 'dev-file' },
+    message: `Organization account invited: ${user.email}.`,
+  });
 }
 
 export async function resendInvite(req, res) {
@@ -256,7 +265,7 @@ export async function contactMessages(req, res) {
 }
 
 export async function updateContactMessage(req, res) {
-  const msg = await ContactMessage.findByIdAndUpdate(req.params.id, { status: req.body.status }, { new: true });
+  const msg = await ContactMessage.findByIdAndUpdate(req.params.id, { status: req.body.status }, { returnDocument: 'after' });
   if (!msg) throw ApiError.notFound('Message not found.');
   res.json({ success: true, data: msg });
 }
@@ -295,7 +304,7 @@ export async function emails(req, res) {
 }
 
 export async function retryEmail(req, res) {
-  const mail = await EmailOutbox.findOneAndUpdate({ _id: req.params.id, status: 'failed' }, { status: 'queued', attempts: 0, nextAttemptAt: new Date() }, { new: true });
+  const mail = await EmailOutbox.findOneAndUpdate({ _id: req.params.id, status: 'failed' }, { status: 'queued', attempts: 0, nextAttemptAt: new Date() }, { returnDocument: 'after' });
   if (!mail) throw ApiError.notFound('Failed email not found.');
   res.json({ success: true, message: 'Email re-queued.' });
 }

@@ -14,10 +14,10 @@ import { Avatar, IconButton, Menu } from '../ui';
 import { Brand, ThemeToggle } from '../common/SiteChrome';
 import { ErrorBoundary } from '../common/ErrorBoundary';
 import { AiAssistant } from '../common/AiAssistant';
-import { NAV_BY_ROLE, PROFILE_PATH } from './navigation';
-import { ECOSYSTEM } from '../../config/site';
+import { NAV_SECTIONS, PROFILE_PATH, isSectionActive } from './navigation';
+import { HubTabs } from './HubTabs';
 
-const ROLE_LABEL = { student: 'Student', mentor: 'Mentor', admin: 'Admin' };
+const ROLE_LABEL = { student: 'Student', mentor: 'Mentor', admin: 'Admin', organization: 'Partner' };
 
 export function DashboardLayout() {
   const user = useAuth((s) => s.user);
@@ -56,7 +56,7 @@ export function DashboardLayout() {
     };
   }, [qc, location.pathname]);
 
-  const nav = NAV_BY_ROLE[user.role];
+  const sections = NAV_SECTIONS[user.role] || [];
   const announcement = config?.data?.announcementBanner;
 
   return (
@@ -67,32 +67,28 @@ export function DashboardLayout() {
           <Brand to="/" sub={`${ROLE_LABEL[user.role]} workspace`} />
         </div>
         <nav aria-label="Dashboard">
-          {nav.map((item) => (
-            <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => `side-link ${isActive ? 'active' : ''}`}>
-              <item.icon aria-hidden="true" />
-              {item.label}
-              {item.badge === 'messages' && unreadMessages > 0 && (
-                <span className="count" aria-label={`${unreadMessages} unread`}>
-                  {unreadMessages > 99 ? '99+' : unreadMessages}
-                </span>
-              )}
-            </NavLink>
+          {sections.map((section, si) => (
+            <div key={section.title || si}>
+              {section.title && <div className="side-group">{section.title}</div>}
+              {section.items.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) => `side-link ${isActive || isSectionActive(item, location.pathname) ? 'active' : ''}`}
+                >
+                  <item.icon aria-hidden="true" />
+                  {item.label}
+                  {item.badge === 'messages' && unreadMessages > 0 && (
+                    <span className="count" aria-label={`${unreadMessages} unread`}>
+                      {unreadMessages > 99 ? '99+' : unreadMessages}
+                    </span>
+                  )}
+                </NavLink>
+              ))}
+            </div>
           ))}
         </nav>
-        <div className="sidebar-foot">
-          <div className="ecosystem-card">
-            Part of the <strong>Sunsys Techsol</strong> family:{' '}
-            {ECOSYSTEM.map((p, i) => (
-              <span key={p.key}>
-                <a href={p.url} target="_blank" rel="noopener noreferrer">
-                  {p.label}
-                  <span className="sr-only"> (opens in a new tab)</span>
-                </a>
-                {i < ECOSYSTEM.length - 1 ? ' · ' : ''}
-              </span>
-            ))}
-          </div>
-        </div>
       </aside>
 
       <div className="app-main">
@@ -158,6 +154,7 @@ export function DashboardLayout() {
         )}
 
         <main id="main" className="page" tabIndex={-1} style={{ outline: 'none' }}>
+          <HubTabs />
           <ErrorBoundary resetKey={location.pathname}>
             <Outlet />
           </ErrorBoundary>

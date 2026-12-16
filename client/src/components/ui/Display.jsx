@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, AlertTriangle, Check, CheckCircle2, ChevronLeft, ChevronRight, Copy, Info, RefreshCw } from 'lucide-react';
 import { colorFor, initials } from '../../lib/format';
@@ -227,21 +228,44 @@ export function Card({ children, className = '' }) {
   return <div className={`card ${className}`}>{children}</div>;
 }
 
-export function StatCard({ icon: Icon, label, value, hint, tone }) {
-  return (
-    <div className="card">
-      <div className="row" style={{ alignItems: 'flex-start' }}>
-        <div className="stat flex-1">
-          <span className="label">{label}</span>
-          <span className="value">{value ?? '—'}</span>
-          {hint && <span className="xs subtle">{hint}</span>}
-        </div>
-        {Icon && (
-          <span className="stat-icon" style={tone ? { background: `var(--${tone}-soft)`, color: `var(--${tone})` } : undefined}>
-            <Icon aria-hidden="true" />
-          </span>
-        )}
+/**
+ * Dashboard figure. Pass `to` (route) or `onClick` to make the whole card a real link/button with hover, focus and
+ * "pressed" feedback — every number on a dashboard should lead somewhere.
+ */
+export function StatCard({ icon: Icon, label, value, hint, tone, to, onClick, active }) {
+  const body = (
+    <div className="row" style={{ alignItems: 'flex-start' }}>
+      <div className="stat flex-1">
+        <span className="label">{label}</span>
+        <span className="value">{value ?? '—'}</span>
+        {hint && <span className="xs subtle">{hint}</span>}
       </div>
+      {Icon && (
+        <span className="stat-icon" style={tone ? { background: `var(--${tone}-soft)`, color: `var(--${tone})` } : undefined}>
+          <Icon aria-hidden="true" />
+        </span>
+      )}
     </div>
   );
+  if (to) {
+    return (
+      <Link to={to} className="card card-hover card-link stat-card-link" aria-label={`${label}: ${value ?? 'none'}. Open`}>
+        {body}
+      </Link>
+    );
+  }
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        aria-pressed={active === undefined ? undefined : Boolean(active)}
+        className={`card card-hover card-link stat-card-link ${active ? 'is-active' : ''}`}
+        style={{ textAlign: 'left', width: '100%', font: 'inherit', color: 'inherit', cursor: 'pointer' }}
+      >
+        {body}
+      </button>
+    );
+  }
+  return <div className="card">{body}</div>;
 }

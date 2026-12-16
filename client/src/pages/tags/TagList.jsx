@@ -8,6 +8,7 @@ const CATEGORIES = ['skill', 'role', 'domain', 'industry', 'project-type', 'oppo
 
 export function TagList() {
   const { data, isLoading, error, refetch } = useQuery({
+    select: (res) => res?.data, // API envelope is { success, data }: pages work with the inner payload
     queryKey: ['tags', 'list'],
     queryFn: () => tagApi.list({}),
   });

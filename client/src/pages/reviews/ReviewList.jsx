@@ -9,6 +9,7 @@ export function ReviewList() {
   const { user } = useAuth();
 
   const { data, isLoading, error, refetch } = useQuery({
+    select: (res) => res?.data, // API envelope is { success, data }: pages work with the inner payload
     queryKey: ['reviews', 'list'],
     queryFn: () => reviewApi.list({ forMe: user?.role === 'student' ? 'true' : undefined }),
     enabled: Boolean(user),

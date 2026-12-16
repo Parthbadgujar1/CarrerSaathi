@@ -36,10 +36,10 @@ export function MentorHome() {
     <>
       <PageTitle title={`Welcome, ${user.name.split(' ')[0]}`} docTitle="Mentor dashboard" subtitle="Your mentees, requests and sessions at a glance." />
       <div className="grid-4 mb-2">
-        <StatCard icon={GraduationCap} label="Active mentees" value={mine.isLoading ? '…' : active.length} hint={`Capacity ${user.mentorProfile?.maxMentees || 25}`} />
-        <StatCard icon={UserPlus} label="Pending requests" value={mine.isLoading ? '…' : pending.length} tone="warning" />
-        <StatCard icon={MessagesSquare} label="Unread messages" value={unread} tone="info" />
-        <StatCard icon={CalendarDays} label="Mentee avg. readiness" value={avgReadiness ?? '—'} hint="out of 100" tone="success" />
+        <StatCard icon={GraduationCap} label="Active mentees" to="/mentor/students" value={mine.isLoading ? '…' : active.length} hint={`Capacity ${user.mentorProfile?.maxMentees || 25}`} />
+        <StatCard icon={UserPlus} label="Pending requests" to="/mentor/students" value={mine.isLoading ? '…' : pending.length} tone="warning" />
+        <StatCard icon={MessagesSquare} label="Unread messages" to="/mentor/messages" value={unread} tone="info" />
+        <StatCard icon={CalendarDays} label="Mentee avg. readiness" to="/mentor/students" value={avgReadiness ?? '—'} hint="out of 100" tone="success" />
       </div>
 
       <div className="dash-layout">

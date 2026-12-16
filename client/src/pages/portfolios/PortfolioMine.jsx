@@ -9,6 +9,7 @@ export function PortfolioMine() {
   const { user } = useAuth();
 
   const { data, isLoading, error, refetch } = useQuery({
+    select: (res) => res?.data, // API envelope is { success, data }: pages work with the inner payload
     queryKey: ['portfolios', 'mine'],
     queryFn: () => portfolioApi.list({ forMe: 'true' }),
     enabled: Boolean(user),

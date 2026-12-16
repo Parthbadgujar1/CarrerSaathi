@@ -42,7 +42,9 @@ const testSchema = new Schema(
   { timestamps: true },
 );
 testSchema.index({ status: 1, startAt: 1, endAt: 1 });
-testSchema.index({ canonicalKey: 1, source: 1 }, { sparse: true, unique: true });
+// Partial (not sparse): every test has a `source`, so a sparse compound index would index them all with canonicalKey=null
+// and reject the second ordinary test as a duplicate.
+testSchema.index({ canonicalKey: 1, source: 1 }, { unique: true, partialFilterExpression: { canonicalKey: { $type: 'string' } } });
 testSchema.index({ createdBy: 1, createdAt: -1 });
 
 const attemptSchema = new Schema(

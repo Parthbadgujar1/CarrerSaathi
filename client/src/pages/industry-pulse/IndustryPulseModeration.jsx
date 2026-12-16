@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 
 export function IndustryPulseModeration() {
   const { data, isLoading, error, refetch } = useQuery({
+    select: (res) => res?.data, // API envelope is { success, data }: pages work with the inner payload
     queryKey: ['industry-pulse', 'moderation'],
     queryFn: () => industryPulseApi.moderation({ status: 'pending' }),
   });

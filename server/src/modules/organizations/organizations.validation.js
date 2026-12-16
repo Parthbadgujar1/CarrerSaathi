@@ -10,6 +10,12 @@ export const orgQuery = z.object({
   type: z.enum(ORG_TYPES).optional(),
   status: z.enum(['active', 'suspended', 'archived']).optional(),
   verificationStatus: z.enum(ORG_VERIFICATION_STATUS).optional(),
+  mine: boolish.optional(),
+});
+
+export const verificationQuery = z.object({
+  ...pagination,
+  status: z.enum(['pending', 'verified', 'rejected']).optional(),
 });
 
 export const orgBodySchema = z.object({

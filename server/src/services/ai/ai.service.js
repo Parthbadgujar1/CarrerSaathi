@@ -88,7 +88,7 @@ function logCall(user, kind, source, extra = {}) {
 }
 
 async function cacheGet(key) {
-  const hit = await AiCache.findOneAndUpdate({ key, expiresAt: { $gt: new Date() } }, { $inc: { hits: 1 } }, { new: true }).lean();
+  const hit = await AiCache.findOneAndUpdate({ key, expiresAt: { $gt: new Date() } }, { $inc: { hits: 1 } }, { returnDocument: 'after' }).lean();
   return hit;
 }
 
@@ -453,7 +453,18 @@ export async function aiStatus() {
   const counts = Object.fromEntries(bySource.map((b) => [b._id, b.count]));
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   const free = (counts.cache || 0) + (counts.library || 0) + (counts.rules || 0);
+  // Every engine the platform can use, not just the LLM providers.
+  let pythonOk = null;
+  if (env.PYTHON_ML_URL) {
+    pythonOk = await fetch(`${env.PYTHON_ML_URL}/health`, { signal: AbortSignal.timeout(2000) }).then((r) => r.ok).catch(() => false);
+  }
+  const engines = [
+    { key: 'self-made', label: 'Self-made models', ok: true, note: 'Resume, career match, learning path, interview and performance baseline. Free and unlimited.' },
+    { key: 'python-ml', label: 'Python ML service', configured: Boolean(env.PYTHON_ML_URL), ok: pythonOk, note: env.PYTHON_ML_URL ? 'Performance prediction (falls back to the self-made baseline if unreachable).' : 'Not configured (PYTHON_ML_URL). The self-made baseline is used.' },
+    { key: 'llm', label: 'LLM providers', configured: poolStatus().some((p) => p.configured), ok: poolStatus().some((p) => p.configured) ? poolStatus().some((p) => p.configured && p.keys.some((k) => k.healthy)) : null, note: poolStatus().some((p) => p.configured) ? 'Gemini / Groq / OpenAI with key rotation and automatic fallback. Metered per student.' : 'No API key added yet — everything keeps working on the built-in models. Add a Groq, Gemini or OpenAI key below to enable LLM answers.' },
+  ];
   return {
+    engines,
     enabled: settings.aiEnabled,
     order: getAiOrder(),
     providers: poolStatus(),

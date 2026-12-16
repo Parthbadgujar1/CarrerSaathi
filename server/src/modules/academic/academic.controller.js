@@ -48,6 +48,9 @@ export async function listStudentsForFaculty(req, res) {
   const data = await s.listStudentsForFaculty(req.query, req.user);
   res.json({ success: true, data });
 }
+export async function mySummary(req, res) {
+  res.json({ success: true, data: await s.mySummary(req.user) });
+}
 export async function getDashboardStats(req, res) {
   const data = await s.getDashboardStats(req.user);
   res.json({ success: true, data });

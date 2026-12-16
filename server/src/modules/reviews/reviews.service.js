@@ -10,6 +10,7 @@ import { ApiError } from '../../utils/ApiError.js';
 import { escapeRegex, getPagination, paginated } from '../../utils/helpers.js';
 import { notify } from '../../services/notification.service.js';
 import { audit } from '../../services/audit.service.js';
+import { loadProjectAccess, visibleProjectIds, intersectProject } from '../../utils/projectAccess.js';
 import { ROLES } from '../../config/constants.js';
 
 export async function listReviews(query, user) {
@@ -24,15 +25,7 @@ export async function listReviews(query, user) {
     filter.$or = [{ summary: rx }];
   }
 
-  if (user?.role === ROLES.STUDENT && query.forMe === 'true') {
-    // Student sees reviews of their projects/submissions.
-    const projects = await Project.find({ 'team.members': user._id }).distinct('_id');
-    filter.project = { $in: projects };
-  } else if (user?.role === ROLES.ORGANIZATION) {
-    const orgs = await OrganizationMember.find({ user: user._id, status: 'active' }).distinct('organization');
-    const projects = await Project.find({ organization: { $in: orgs } }).distinct('_id');
-    filter.project = { $in: projects };
-  }
+  intersectProject(filter, await visibleProjectIds(user), query.project);
 
   const [items, total] = await Promise.all([
     MentorReview.find(filter)
@@ -55,9 +48,11 @@ export async function getReview(id, user) {
     .populate('submission', 'title status')
     .lean();
   if (!review) throw ApiError.notFound('Review not found.');
-  const project = await Project.findById(review.project._id).populate('team', 'members leader').lean();
-  const isMember = project.team?.members?.includes(user?._id) || String(project.team?.leader) === String(user?._id);
-  if (user?.role === ROLES.STUDENT && !isMember) throw ApiError.forbidden('You can only view reviews of your own projects.');
+  const access = await loadProjectAccess(review.project._id, user);
+  const wrote = String(review.reviewer?._id) === String(user._id);
+  if (!wrote && !(access.isAdmin || access.isMember || access.isMentor || access.isOrgMember)) {
+    throw ApiError.forbidden('You can only view reviews of projects you are part of.');
+  }
   return review;
 }
 
@@ -68,6 +63,9 @@ export async function createReview(data, user) {
   if (![ROLES.ADMIN, ROLES.MENTOR, ROLES.ORGANIZATION].includes(user.role)) {
     throw ApiError.forbidden('Only mentors, company reviewers and admins can create reviews.');
   }
+  // ...and only for projects they actually supervise (their mentee team / their organisation).
+  const access = await loadProjectAccess(data.project, user);
+  if (!(access.isAdmin || access.isMentor || access.isOrgMember)) throw ApiError.forbidden('You can only review projects you supervise.');
 
   const maxTotal = data.rubric.reduce((sum, r) => sum + (r.maxScore || 0), 0);
   const totalScore = data.rubric.reduce((sum, r) => sum + (r.score || 0), 0);
@@ -155,7 +153,7 @@ export async function removeReview(id, user) {
 export async function myReviews(user) {
   // Reviews received by the user's projects (student) or written by the user (mentor/org/admin).
   if (user.role === ROLES.STUDENT) {
-    const projects = await Project.find({ 'team.members': user._id }).distinct('_id');
+    const projects = await visibleProjectIds(user);
     return MentorReview.find({ project: { $in: projects } }).sort({ createdAt: -1 }).populate('reviewer', 'name role').populate('project', 'title domain').lean();
   }
   return MentorReview.find({ reviewer: user._id }).sort({ createdAt: -1 }).populate('project', 'title domain').lean();

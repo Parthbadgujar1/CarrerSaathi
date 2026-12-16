@@ -9,6 +9,7 @@ export function SubmissionList() {
   const { user } = useAuth();
 
   const { data, isLoading, error, refetch } = useQuery({
+    select: (res) => res?.data, // API envelope is { success, data }: pages work with the inner payload
     queryKey: ['submissions', 'list'],
     queryFn: () => submissionApi.list({ forMe: user?.role === 'student' ? 'true' : undefined }),
     enabled: Boolean(user),

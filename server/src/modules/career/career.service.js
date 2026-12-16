@@ -5,6 +5,7 @@ import { ApiError } from '../../utils/ApiError.js';
 import { escapeRegex, getPagination, paginated } from '../../utils/helpers.js';
 import { intelligence } from '../../services/intelligence/intelligence.service.js';
 import { audit } from '../../services/audit.service.js';
+import { scopeToStudents, assertCanAccessStudent } from '../../utils/access.js';
 
 export async function listRoles(query) {
   const { page, limit, skip } = getPagination(query, { defaultLimit: 50 });
@@ -55,8 +56,7 @@ export async function recommendCareers({ body, actor }) {
 
 export async function listRecommendations(query, actor) {
   const { page, limit, skip } = getPagination(query, { defaultLimit: 30 });
-  const filter = actor.role === 'student' ? { student: actor._id } : {};
-  if (query.student) filter.student = query.student;
+  const filter = await scopeToStudents({}, actor, query.student);
   const [items, total] = await Promise.all([
     CareerRecommendation.find(filter).populate('role', 'title domain').populate('student', 'name email').sort({ generatedAt: -1 }).skip(skip).limit(limit).lean(),
     CareerRecommendation.countDocuments(filter),
@@ -69,14 +69,14 @@ export async function assessSkill({ skill, proficiency, source }, user) {
   const assessment = await SkillAssessment.findOneAndUpdate(
     { student: user._id, skill },
     { $set: { proficiency, source, assessedAt: new Date() } },
-    { upsert: true, new: true, runValidators: true },
+    { upsert: true, returnDocument: 'after', runValidators: true },
   );
   audit({ user }, 'career.skill-assess', { targetType: 'skill-assessment', targetId: assessment._id });
   return assessment;
 }
 
 export async function listSkillAssessments(user) {
-  const filter = user.role === 'student' ? { student: user._id } : {};
+  const filter = await scopeToStudents({}, user);
   const items = await SkillAssessment.find(filter).sort({ assessedAt: -1 }).lean();
   return items;
 }

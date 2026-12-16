@@ -138,7 +138,7 @@ async function main() {
   check('application tracker upsert', (await s.req('PUT', `/api/v1/opportunities/${anyOpp._id}/application`, { status: 'applied', notes: 'smoke' })).status === 200);
   check('my applications', (await s.req('GET', '/api/v1/opportunities/applications/me')).data?.length >= 1);
   const ext = await s.req('GET', '/api/v1/opportunities/external');
-  check('external links (Unstop/Indeed + ecosystem)', ext.data?.searches?.[0]?.links?.some((l) => l.url.includes('unstop.com')) && ext.data?.ecosystem?.length === 4, ext);
+  check('external job-board links (Unstop/Indeed/LinkedIn), no family portals', ext.data?.searches?.[0]?.links?.some((l) => l.url.includes('unstop.com')) && !ext.data?.ecosystem, ext);
 
   const meetings = await s.req('GET', '/api/v1/meetings');
   check('student sees sessions', meetings.data?.items?.length >= 2, meetings);
@@ -244,13 +244,13 @@ async function main() {
   check('mentor sees mentees', mentees.data?.items?.length >= 1, mentees);
   const allStudents = await m.req('GET', '/api/v1/mentorship/students?scope=all');
   check('mentor can browse all students (privacy-reduced)', allStudents.data?.items?.length >= 5 && !('email' in allStudents.data.items[0]) && !('phone' in allStudents.data.items[0]), allStudents.data?.items?.[0]);
-  const mentee = mentees.data.items[0];
+  const mentee = mentees.data.items.find((i) => /Aarav/.test(i.name)) || mentees.data.items[0]; // the seeded student who shares wellness with the mentor
   const sd = await m.req('GET', `/api/v1/mentorship/students/${mentee._id}`);
   check('mentor views mentee progress (+ shared wellness)', sd.data?.isMentee && sd.data?.readiness && sd.data?.wellness, sd);
   check('mentor adds goal for mentee', (await m.req('POST', `/api/v1/mentorship/students/${mentee._id}/notes`, { type: 'goal', text: 'Finish phase 2 by next week' })).status === 201);
   const pending = (await m.req('GET', '/api/v1/mentorship/mine')).data.find((x) => x.status === 'pending');
   if (pending) check('mentor accepts request', (await m.req('POST', `/api/v1/mentorship/${pending._id}/respond`, { accept: true })).status === 200);
-  const mo = await m.req('POST', '/api/v1/opportunities', { title: 'Smoke React Internship', organization: 'Smoke Labs', type: 'internship', source: 'internsaathi', tracks: ['full-stack-web-development'], deadline: new Date(Date.now() + 7 * 864e5).toISOString() });
+  const mo = await m.req('POST', '/api/v1/opportunities', { title: 'Smoke React Internship', organization: 'Smoke Labs', type: 'internship', source: 'other', tracks: ['full-stack-web-development'], deadline: new Date(Date.now() + 7 * 864e5).toISOString() });
   check('mentor posts opportunity', mo.status === 201, mo);
   const manage = await m.req('GET', '/api/v1/opportunities/manage');
   check('mentor manage list shows only own posts', manage.data?.items?.length >= 1 && manage.data.items.every((o) => o.postedBy?._id === mentorId), manage.data?.items?.map((o) => o.postedBy));
@@ -286,9 +286,9 @@ async function main() {
   const mentorAny = (await a.req('GET', '/api/v1/admin/mentors?status=active')).data.items[0];
   check('admin assigns mentor', (await a.req('POST', '/api/v1/admin/mentorships', { studentId: studentForAssign._id, mentorId: mentorAny._id })).status === 200);
   check('admin settings read', (await a.req('GET', '/api/v1/admin/settings')).data?.aiEnabled !== undefined);
-  const original = (await a.req('GET', '/api/v1/admin/settings')).data?.ecosystemLinks?.internsaathi;
-  check('admin settings update', (await a.req('PATCH', '/api/v1/admin/settings', { ecosystemLinks: { internsaathi: 'https://example.com/internsaathi' } })).data?.ecosystemLinks?.internsaathi === 'https://example.com/internsaathi');
-  await a.req('PATCH', '/api/v1/admin/settings', { ecosystemLinks: { internsaathi: original } }); // leave real data untouched
+  const original = (await a.req('GET', '/api/v1/admin/settings')).data?.announcementBanner ?? '';
+  check('admin settings update', (await a.req('PATCH', '/api/v1/admin/settings', { announcementBanner: 'Smoke banner' })).data?.announcementBanner === 'Smoke banner');
+  await a.req('PATCH', '/api/v1/admin/settings', { announcementBanner: original }); // leave real data untouched
   check('admin announcement', (await a.req('POST', '/api/v1/admin/announcements', { title: 'Smoke announcement', body: 'Hello everyone from the smoke test', audience: 'students', sendEmail: true })).status === 200);
   check('admin AI status', Array.isArray((await a.req('GET', '/api/v1/admin/ai')).data?.providers));
   check('admin audit log', (await a.req('GET', '/api/v1/admin/audit-logs')).data?.items?.length >= 1);

@@ -55,7 +55,20 @@ let indexesEnsured = false;
 export async function ensureIndexes() {
   if (indexesEnsured) return;
   indexesEnsured = true;
-  const results = await Promise.allSettled(mongoose.modelNames().map((name) => mongoose.model(name).createIndexes()));
+  const build = async (name) => {
+    const model = mongoose.model(name);
+    try {
+      await model.createIndexes();
+    } catch (err) {
+      // An index with the same name but different options already exists (e.g. an older sparse definition):
+      // syncIndexes() rebuilds this one model's indexes to match the schema.
+      if (err?.codeName === 'IndexOptionsConflict' || err?.codeName === 'IndexKeySpecsConflict' || err?.code === 85 || err?.code === 86) {
+        logger.warn(`Rebuilding indexes for ${name} (definition changed)`);
+        await model.syncIndexes();
+      } else throw err;
+    }
+  };
+  const results = await Promise.allSettled(mongoose.modelNames().map(build));
   const failed = results.map((r, i) => ({ r, name: mongoose.modelNames()[i] })).filter(({ r }) => r.status === 'rejected');
   failed.forEach(({ r, name }) => logger.error(`Index build failed for ${name}`, { message: r.reason?.message }));
   if (failed.length) indexesEnsured = false; // try again on the next (re)connect

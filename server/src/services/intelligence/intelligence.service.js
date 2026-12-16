@@ -31,6 +31,7 @@ import { getAIQuota, consumeAIQuota, addAICredits, setUnlimitedAI } from '../ai/
 import { AiLog } from '../../models/index.js';
 import { logger } from '../../config/logger.js';
 import { getSettings } from '../settings.service.js';
+import { llmAssist } from '../ai/llmAssist.js';
 
 const FREE_DAILY_LIMIT = 15;
 
@@ -88,21 +89,17 @@ export async function admissionAssistant({ question, knowledgeBase, studentProfi
   // Always try self-made grounded answer first (unlimited).
   const selfMade = buildAdmissionAnswer({ question, chunks, studentProfile, useLLM: false });
 
-  // If user explicitly wants LLM polish and has quota, polish it (metered).
+  // Optional real LLM polish: rewrites the grounded answer more clearly without adding any new facts.
   let llmPolished = null;
-  if (preferLLM && chunks.length) {
-    const can = await canUseLLM(user);
-    if (can.allowed) {
-      try {
-        // In a real deployment this would call the LLM provider with the chunks as context.
-        // Here we mark it as LLM-polished without actually calling an external key to
-        // keep costs down; the self-made answer is already grounded and complete.
-        llmPolished = { ...selfMade, generatedBy: 'self-made+llm-polish', notice: 'Polished by LLM (convenience).' };
-        await meterLLM(user, { provider: 'llm-polish', model: 'self', kind: 'admission', latencyMs: 0 });
-      } catch (err) {
-        logger.warn('LLM polish skipped', { message: err.message });
-      }
-    }
+  if (preferLLM && chunks.length && selfMade.answer) {
+    const context = chunks.map((c, i) => `[${i + 1}] ${c.title}: ${String(c.content).slice(0, 600)}`).join('\n');
+    const res = await llmAssist(user, {
+      kind: 'admission',
+      system: 'You are an admission counsellor. Rewrite the DRAFT ANSWER so it is clear and friendly. Use ONLY facts present in the CONTEXT. Never invent fees, dates or eligibility. If something is not in the context, say it must be confirmed with the institution. Keep it under 180 words.',
+      prompt: `QUESTION: ${question}\n\nCONTEXT:\n${context}\n\nDRAFT ANSWER:\n${selfMade.answer}`,
+      maxTokens: 400,
+    });
+    if (res?.output) llmPolished = { ...selfMade, answer: String(res.output).trim(), generatedBy: `self-made+llm (${res.provider})` };
   }
 
   return { answer: llmPolished || selfMade, generatedBy: 'self-made' };
@@ -171,34 +168,47 @@ export async function studentManagementQuery({ query, actor, Institution, Studen
  * The Python ML service (FastAPI/scikit-learn) is preferred when available;
  * this self-made model runs as a zero-dependency fallback.
  */
-export async function predictPerformance({ studentData, usePythonML = false, pythonMLUrl }) {
-  const inputs = {
-    attendance: studentData.attendancePercentage,
-    previousMarks: studentData.previousMarks || studentData.latestMarks,
-    internalAvg: studentData.internalAvg,
-    assignmentCompletion: studentData.assignmentCompletion,
-    recentTrend: studentData.recentTrend,
-  };
+const CATEGORY_LABEL = { 'on-track': 'On track', 'moderate-risk': 'Moderate risk', 'needs-attention': 'Needs attention' };
 
-  // Try Python ML service first if configured.
-  if (usePythonML && pythonMLUrl) {
+/**
+ * Performance prediction. Uses the trained Python model (ml-service) when PYTHON_ML_URL is configured, and falls back to
+ * the built-in statistical baseline if the service is down — the app never breaks because the ML service is offline.
+ */
+export async function predictPerformance({ inputs, usePythonML, pythonMLUrl }) {
+  if (pythonMLUrl && usePythonML !== false) {
     try {
       const res = await fetch(`${pythonMLUrl}/predict`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(inputs),
+        // The service expects snake_case and treats missing fields as the typical student.
+        body: JSON.stringify({
+          attendance: inputs.attendance,
+          previous_marks: inputs.previousMarks,
+          internal_avg: inputs.internalAvg,
+          assignment_completion: inputs.assignmentCompletion,
+          recent_trend: inputs.recentTrend,
+          study_hours_per_week: inputs.studyHours,
+          backlogs: inputs.backlogs,
+        }),
+        signal: AbortSignal.timeout(4000), // a slow ML service must never hang the request
       });
       if (res.ok) {
         const ml = await res.json();
-        return { ...ml, generatedBy: 'python-ml', model: ml.model || 'ml-service-v1' };
+        return {
+          ...ml,
+          categoryKey: ml.category,
+          category: CATEGORY_LABEL[ml.category] || ml.category,
+          generatedBy: 'python-ml',
+        };
       }
+      logger.warn('Python ML service returned an error, using the baseline', { status: res.status });
     } catch (err) {
       logger.warn('Python ML service unavailable, using self-made baseline', { message: err.message });
     }
   }
-
-  const prediction = selfPredictPerformance(inputs);
-  return { ...prediction, generatedBy: 'self-made', model: 'statistical-baseline-v1' };
+  const baseline = selfPredictPerformance(inputs);
+  const categoryKey = Object.keys(CATEGORY_LABEL).find((k) => CATEGORY_LABEL[k] === baseline.category);
+  return { ...baseline, categoryKey, generatedBy: 'self-made', model: 'statistical-baseline-v1' };
 }
 
 /* ---------------------------------------------------------------- Module 4: Resume Analyzer */
@@ -211,20 +221,23 @@ export async function predictPerformance({ studentData, usePythonML = false, pyt
 export async function analyzeResumeIntelligence({ resumeText, jobDescription, studentSkills, user, preferLLM = false }) {
   const result = selfAnalyzeResume({ resumeText, jobDescription, studentSkills });
 
-  let llmSuggestions = null;
-  if (preferLLM) {
-    const can = await canUseLLM(user);
-    if (can.allowed) {
-      try {
-        llmSuggestions = { rewrittenSummary: 'LLM-polished summary (convenience).', generatedBy: 'llm' };
-        await meterLLM(user, { provider: 'llm', model: 'self', kind: 'resume', latencyMs: 0 });
-      } catch (err) {
-        logger.warn('LLM resume polish skipped', { message: err.message });
-      }
-    }
+  let llmSuggestions = [];
+  if (preferLLM && resumeText) {
+    const res = await llmAssist(user, {
+      kind: 'resume',
+      json: true,
+      maxTokens: 450,
+      system: 'You are a resume coach for Indian fresher candidates. Return JSON: {"suggestions":["..."]} with at most 4 short, concrete, specific improvements based ONLY on the resume text and the listed gaps. No generic advice, no invented facts.',
+      prompt: `RESUME (truncated):\n${String(resumeText).slice(0, 3500)}\n\nDETECTED GAPS:\n${(result.suggestions || []).slice(0, 6).join('\n')}${jobDescription ? `\n\nTARGET JOB:\n${String(jobDescription).slice(0, 800)}` : ''}`,
+      validate: (o) => {
+        if (!Array.isArray(o?.suggestions)) throw new Error('bad shape');
+        return o.suggestions.filter((x) => typeof x === 'string').map((x) => x.slice(0, 240)).slice(0, 4);
+      },
+    });
+    if (res?.output) llmSuggestions = res.output;
   }
 
-  return { ...result, suggestions: [...result.suggestions, ...(llmSuggestions ? [llmSuggestions.rewrittenSummary] : [])] };
+  return { ...result, suggestions: [...result.suggestions, ...llmSuggestions], generatedBy: llmSuggestions.length ? `${result.generatedBy || 'self-made'}+llm` : result.generatedBy };
 }
 
 /* ---------------------------------------------------------------- Module 5: Career Recommendation Engine */
@@ -244,8 +257,8 @@ export async function recommendCareersIntelligence({ student, roles, weights }) 
  * Adaptive learning path from diagnostic + skill gaps + prerequisites.
  * Re-generates as assessment results change.
  */
-export async function generateLearningPathIntelligence({ student, targetRole, roles, resources, weeks = 4 }) {
-  const path = generateLearningPath({ student, targetRole, roles, resources, weeks });
+export async function generateLearningPathIntelligence({ student, targetRole, roles, resources, roadmaps = [], completedKeys = [], weeks = 4 }) {
+  const path = generateLearningPath({ student, targetRole, roles, resources, roadmaps, completedKeys, weeks });
   return { ...path, generatedBy: 'self-made' };
 }
 

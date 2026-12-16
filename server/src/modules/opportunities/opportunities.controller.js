@@ -6,7 +6,6 @@ import { objectId, text, optionalUrl, pagination } from '../../utils/schemas.js'
 import { OPPORTUNITY_SOURCES, OPPORTUNITY_TYPES, APPLICATION_STATUSES, ROLES, USER_STATUS } from '../../config/constants.js';
 import { notify } from '../../services/notification.service.js';
 import { refreshReadiness } from '../../services/readiness.service.js';
-import { getSettings } from '../../services/settings.service.js';
 import { externalSearchLinks } from '../../data/careerData.js';
 import { audit } from '../../services/audit.service.js';
 
@@ -72,7 +71,7 @@ export async function manageList(req, res) {
 }
 
 export async function getOne(req, res) {
-  const opp = await Opportunity.findByIdAndUpdate(req.params.id, { $inc: { views: 1 } }, { new: true }).populate('postedBy', 'name role').lean();
+  const opp = await Opportunity.findByIdAndUpdate(req.params.id, { $inc: { views: 1 } }, { returnDocument: 'after' }).populate('postedBy', 'name role').lean();
   if (!opp || (opp.status !== 'active' && req.user.role === ROLES.STUDENT)) throw ApiError.notFound('Opportunity not found.');
   const application = await Application.findOne({ user: req.user._id, opportunity: opp._id }).lean();
   res.json({ success: true, data: { ...opp, application } });
@@ -148,7 +147,7 @@ export async function upsertApplication(req, res) {
   const app = await Application.findOneAndUpdate(
     { user: req.user._id, opportunity: req.params.id },
     { $set: { status: req.body.status, notes: req.body.notes } },
-    { upsert: true, new: true, runValidators: true },
+    { upsert: true, returnDocument: 'after', runValidators: true },
   );
   refreshReadiness(req.user._id);
   res.json({ success: true, data: app, message: 'Tracker updated.' });
@@ -168,35 +167,15 @@ export async function myApplications(req, res) {
   res.json({ success: true, data: items.filter((a) => a.opportunity) });
 }
 
-/** Deep links to external platforms, personalised with the student's tracks. */
+/** Pre-filled searches on trusted public job boards, personalised with the student's career tracks. */
 export async function external(req, res) {
-  const settings = await getSettings();
   const tracks = req.user.careerTracks?.length ? req.user.careerTracks : [];
-  const titles = tracks.length
-    ? (await Roadmap.find({ slug: { $in: tracks } }).select('slug title roles').lean())
-    : [];
+  const titles = tracks.length ? await Roadmap.find({ slug: { $in: tracks } }).select('slug title roles').lean() : [];
   const queries = titles.length
     ? titles.map((t) => ({ track: t.title, query: t.roles?.[0] || t.title }))
     : [{ track: 'General', query: 'fresher' }];
-
-  // Ordered as a student's journey: learn → train → intern → get hired.
-  const labels = { skillnexgen: 'Skill NexGen', kaushalsaathi: 'KaushalSaathi', internsaathi: 'InternSaathi', naukrisaathi: 'NaukriSaathi' };
-  const descriptions = {
-    skillnexgen: 'Industry-focused courses with projects, certificates and mentors',
-    kaushalsaathi: 'Live, mentor-led job-ready training with real projects',
-    internsaathi: 'Internships across the Sunsys Techsol network',
-    naukrisaathi: 'Jobs for freshers and graduates with verified companies',
-  };
   res.json({
     success: true,
-    data: {
-      ecosystem: Object.entries(labels).map(([key, label]) => ({
-        key,
-        label,
-        description: descriptions[key],
-        url: settings.ecosystemLinks?.[key] || '',
-      })),
-      searches: queries.map(({ track, query }) => ({ track, query, links: externalSearchLinks(query) })),
-    },
+    data: { searches: queries.map(({ track, query }) => ({ track, query, links: externalSearchLinks(query) })) },
   });
 }

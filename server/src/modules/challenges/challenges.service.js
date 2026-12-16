@@ -81,7 +81,11 @@ export async function getChallenge(id, user) {
 
 export async function createChallenge(data, user) {
   // Verify the user can publish for this organization.
-  const org = await Organization.findById(data.organization);
+  const organizationId =
+    data.organization || (await OrganizationMember.findOne({ user: user._id, status: 'active' }).select('organization').lean())?.organization;
+  if (!organizationId) throw ApiError.badRequest('Choose the organization this challenge is for (register one first).');
+  data.organization = organizationId;
+  const org = await Organization.findById(organizationId);
   if (!org) throw ApiError.notFound('Organization not found.');
   const member = await OrganizationMember.findOne({
     organization: data.organization,
@@ -118,7 +122,7 @@ export async function createChallenge(data, user) {
         type: 'opportunity',
         title: `New industry challenge: ${challenge.title}`,
         body: `${org.name} posted a ${challenge.type} challenge. Apply by ${challenge.applyBy?.toDateString() || 'soon'}.`,
-        link: `/app/challenges/${challenge.slug}`,
+        link: `/challenges/${challenge._id}`,
       },
     );
   }
@@ -188,7 +192,7 @@ export async function applyToChallenge(challengeId, data, user) {
   }).populate('user', '_id').lean();
   notify(
     reviewers.map((r) => r.user._id).filter(Boolean),
-    { type: 'opportunity', title: `New challenge application`, body: `${user.name} applied to "${challenge.title}".`, link: `/organization/${org.slug}/challenges/${challengeId}/applications` },
+    { type: 'opportunity', title: `New challenge application`, body: `${user.name} applied to "${challenge.title}".`, link: `/challenges/${challengeId}/applications` },
   );
   audit({ user }, 'challenge.apply', { targetType: 'challenge-application', targetId: application._id });
   return application;
@@ -241,7 +245,7 @@ export async function reviewApplication(applicationId, data, user) {
       type: 'info',
       title: 'Challenge application accepted',
       body: `Your application to "${challenge.title}" has been accepted.`,
-      link: `/app/challenges/${application.challenge.slug}`,
+      link: `/challenges/${application.challenge._id || application.challenge}`,
     });
   } else {
     notify([String(application.applicant)], {

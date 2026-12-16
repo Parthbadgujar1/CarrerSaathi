@@ -64,7 +64,7 @@ export async function computeReadiness(userId) {
     Application.countDocuments({ user: userId, status: { $in: ['applied', 'interview', 'offer'] } }),
     Mentorship.exists({ student: userId, status: 'active' }),
     ProjectMilestone.countDocuments({
-      project: { $in: await Project.find({ 'team.members': userId }).distinct('_id') },
+      project: { $in: await Project.find({ team: { $in: await ProjectTeam.find({ members: userId }).distinct('_id') } }).distinct('_id') },
       status: 'completed',
     }),
   ]);

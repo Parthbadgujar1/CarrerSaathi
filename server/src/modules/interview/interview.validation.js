@@ -12,6 +12,7 @@ export const sessionBodySchema = z.object({
 });
 
 export const responseBodySchema = z.object({
+  session: objectId, // which interview session this answer belongs to
   question: text(1000, 2),
   questionType: z.enum(['technical', 'hr', 'behavioural', 'scenario']).default('technical'),
   difficulty: z.enum(['easy', 'medium', 'hard']).default('medium'),

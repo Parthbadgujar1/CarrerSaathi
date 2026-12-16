@@ -1,13 +1,16 @@
 import { PerformancePrediction, AcademicRecord, AttendanceRecord, User, AcademicTerm } from '../../models/index.js';
+import { env } from '../../config/env.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { getPagination, paginated } from '../../utils/helpers.js';
 import { intelligence } from '../../services/intelligence/intelligence.service.js';
 import { audit } from '../../services/audit.service.js';
+import { scopeToStudents, assertCanAccessStudent } from '../../utils/access.js';
 
 export async function predictPerformance({ body, actor }) {
   let studentId = body.student;
   if (!studentId && actor.role === 'student') studentId = actor._id;
   if (!studentId) throw ApiError.badRequest('Student id required.');
+  await assertCanAccessStudent(actor, studentId); // a student may only predict for themselves
 
   // Gather inputs from latest academic data
   const [records, attendances] = await Promise.all([
@@ -24,12 +27,14 @@ export async function predictPerformance({ body, actor }) {
     internalAvg: body.internalAvg ?? latestRecord.internalMarks ?? 70,
     assignmentCompletion: body.assignmentCompletion ?? 75,
     recentTrend: body.recentTrend ?? 0,
+    studyHours: body.studyHours, // optional: the trained model falls back to the typical student when absent
+    backlogs: body.backlogs,
   };
 
   const prediction = await intelligence.predictPerformance({
-    studentData: inputs,
+    inputs,
     usePythonML: body.usePythonML,
-    pythonMLUrl: process.env.PYTHON_ML_URL,
+    pythonMLUrl: env.PYTHON_ML_URL,
   });
 
   // Store prediction
@@ -38,7 +43,7 @@ export async function predictPerformance({ body, actor }) {
     term: body.term || null,
     model: prediction.model,
     score: prediction.score,
-    category: prediction.category === 'On track' ? 'on-track' : prediction.category === 'Moderate risk' ? 'moderate-risk' : 'needs-attention',
+    category: prediction.categoryKey,
     confidence: prediction.confidence,
     factors: prediction.factors,
     interventions: prediction.interventions,
@@ -50,10 +55,8 @@ export async function predictPerformance({ body, actor }) {
 
 export async function listPredictions(query, actor) {
   const { page, limit, skip } = getPagination(query, { defaultLimit: 30 });
-  const filter = {};
-  if (query.student) filter.student = query.student;
+  const filter = await scopeToStudents({}, actor, query.student);
   if (query.category) filter.category = query.category;
-  if (actor.role === 'student') filter.student = actor._id;
   const [items, total] = await Promise.all([
     PerformancePrediction.find(filter).populate('student', 'name email').sort({ predictedAt: -1 }).skip(skip).limit(limit).lean(),
     PerformancePrediction.countDocuments(filter),

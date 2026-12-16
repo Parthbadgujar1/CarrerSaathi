@@ -12,6 +12,7 @@ export function SubmissionReview() {
   const queryClient = useQueryClient();
 
   const { data, isLoading, error, refetch } = useQuery({
+    select: (res) => res?.data, // API envelope is { success, data }: pages work with the inner payload
     queryKey: ['submissions', id],
     queryFn: () => submissionApi.get(id),
     enabled: Boolean(id),

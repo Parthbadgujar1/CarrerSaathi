@@ -10,6 +10,7 @@ export function ChallengeList() {
   const navigate = useNavigate();
 
   const { data, isLoading, error, refetch } = useQuery({
+    select: (res) => res?.data, // API envelope is { success, data }: pages work with the inner payload
     queryKey: ['challenges', 'list'],
     queryFn: () => challengeApi.list({ status: 'open', forMe: user?.role === 'student' ? 'true' : undefined }),
     enabled: Boolean(user),

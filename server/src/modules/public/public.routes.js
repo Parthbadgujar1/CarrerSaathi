@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { env } from '../../config/env.js';
 import { z } from 'zod';
 import { validate } from '../../middleware/validate.js';
 import { contactLimiter } from '../../middleware/rateLimiters.js';
@@ -28,7 +29,20 @@ router.get('/config', async (_req, res) => {
   const s = await getSettings();
   res.json({
     success: true,
-    data: { registrationOpen: s.registrationOpen, mentorApplicationsOpen: s.mentorApplicationsOpen, announcementBanner: s.announcementBanner },
+    data: {
+      registrationOpen: s.registrationOpen,
+      mentorApplicationsOpen: s.mentorApplicationsOpen,
+      announcementBanner: s.announcementBanner,
+      // Only when DEMO_MODE=true (hackathon/demo deployments): sample accounts for one-click sign-in.
+      ...(env.DEMO_MODE && {
+        demoAccounts: [
+          { role: 'student', label: 'Student', email: env.SEED_STUDENT_EMAIL, password: env.SEED_STUDENT_PASSWORD },
+          { role: 'mentor', label: 'Mentor', email: env.SEED_MENTOR_EMAIL, password: env.SEED_MENTOR_PASSWORD },
+          { role: 'admin', label: 'Admin', email: env.SEED_ADMIN_EMAIL, password: env.SEED_ADMIN_PASSWORD },
+          { role: 'organization', label: 'Industry partner', email: env.SEED_ORG_EMAIL || 'partner@careersaathi.test', password: env.SEED_ORG_PASSWORD || env.SEED_STUDENT_PASSWORD },
+        ].filter((a) => a.email && a.password),
+      }),
+    },
   });
 });
 

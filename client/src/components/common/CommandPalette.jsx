@@ -7,7 +7,7 @@ import { publicApi } from '../../services/api';
 import { useDebounce, useFocusTrap } from '../../hooks';
 import { useUI } from '../../store/ui.store';
 import { useAuth } from '../../store/auth.store';
-import { NAV_BY_ROLE } from '../layout/navigation';
+import { NAV_BY_ROLE, HUBS } from '../layout/navigation';
 
 const PUBLIC_PAGES = [
   { label: 'Home', to: '/' },
@@ -56,7 +56,13 @@ function Palette({ onClose }) {
 
   const items = useMemo(() => {
     const term = q.trim().toLowerCase();
-    const pages = (user ? NAV_BY_ROLE[user.role].map((n) => ({ label: n.label, to: n.to })) : []).concat(PUBLIC_PAGES);
+    // Sidebar pages + every tab of the user's feature hubs, so "resume", "interview", "challenges"… are one keystroke away.
+    const own = user ? [...(NAV_BY_ROLE[user.role] || []), ...HUBS.filter((h) => h.roles.includes(user.role)).flatMap((h) => h.tabs)] : [];
+    const seen = new Set();
+    const pages = own
+      .map((n) => ({ label: n.label, to: n.to }))
+      .filter((n) => !seen.has(n.to) && seen.add(n.to))
+      .concat(PUBLIC_PAGES);
     const pageHits = pages.filter((p) => !term || p.label.toLowerCase().includes(term)).slice(0, term ? 6 : 8).map((p) => ({ ...p, group: 'Pages', icon: FileText }));
     const res = data?.data || {};
     const roadmapBase = user?.role === 'student' ? '/app/roadmap/' : '/roadmaps/';

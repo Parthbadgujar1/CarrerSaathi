@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { ArrowRight, CalendarDays, Compass, Flame, HeartPulse, Target } from 'lucide-react';
+import { ArrowRight, BookOpen, CalendarDays, Compass, FileText, Flame, HeartPulse, LineChart, Mic, School, Target } from 'lucide-react';
 import { studentApi, roadmapApi, wellnessApi, mentorshipApi } from '../../services/api';
 import { useAuth } from '../../store/auth.store';
 import { getErrorMessage } from '../../lib/http';
@@ -85,6 +85,24 @@ export function StudentHome() {
         {/* ---------------- Main column ---------------- */}
         <div className="dash-col">
           <ErrorBoundary variant="section"><ProgressTracker scope="student" /></ErrorBoundary>
+          <section aria-labelledby="ai-toolkit" className="card stack" style={{ '--gap': '10px' }}>
+            <h2 id="ai-toolkit" style={{ margin: 0, fontSize: '1.05rem' }}>Your AI toolkit</h2>
+            <div className="grid-3" style={{ '--gap': '10px' }}>
+              {[
+                { to: '/resume', icon: FileText, label: 'Resume analyzer', hint: 'Score it & match a job' },
+                { to: '/career', icon: Target, label: 'Career match', hint: 'Ranked, explained' },
+                { to: '/learning', icon: BookOpen, label: 'Learning path', hint: 'Week-by-week plan' },
+                { to: '/interview', icon: Mic, label: 'Interview practice', hint: 'Answer & get feedback' },
+                { to: '/performance', icon: LineChart, label: 'Performance', hint: 'Predict your result' },
+                { to: '/admission/chat', icon: School, label: 'Admission assistant', hint: 'Ask about courses' },
+              ].map((t) => (
+                <Link key={t.to} to={t.to} className="card card-hover card-link" style={{ padding: 12, display: 'flex', gap: 10, alignItems: 'center' }}>
+                  <span className="stat-icon" aria-hidden="true"><t.icon /></span>
+                  <span><span className="small bold" style={{ display: 'block' }}>{t.label}</span><span className="xs subtle">{t.hint}</span></span>
+                </Link>
+              ))}
+            </div>
+          </section>
           <TipsCard />
           <section className="card" aria-labelledby="next-h">
             <div className="card-header">

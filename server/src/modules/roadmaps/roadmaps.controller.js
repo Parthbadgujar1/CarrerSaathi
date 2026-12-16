@@ -117,7 +117,7 @@ async function enrollUser(userId, roadmap) {
   const enrollment = await Enrollment.findOneAndUpdate(
     { user: userId, roadmap: roadmap._id },
     { $setOnInsert: { user: userId, roadmap: roadmap._id, completed: [], progress: 0, status: 'active' } },
-    { upsert: true, new: true },
+    { upsert: true, returnDocument: 'after' },
   );
   // Enrolling also records the career track on the profile (used for matching opportunities).
   if (roadmap.slug && !roadmap.owner) {
@@ -335,7 +335,7 @@ export async function adminCreate(req, res) {
 }
 
 export async function adminUpdate(req, res) {
-  const roadmap = await Roadmap.findOneAndUpdate({ _id: req.params.id, owner: null }, { $set: req.body }, { new: true, runValidators: true });
+  const roadmap = await Roadmap.findOneAndUpdate({ _id: req.params.id, owner: null }, { $set: req.body }, { returnDocument: 'after', runValidators: true });
   if (!roadmap) throw ApiError.notFound('Roadmap not found.');
   audit(req, 'roadmap.update', { targetType: 'roadmap', targetId: roadmap._id });
   res.json({ success: true, data: roadmap, message: 'Roadmap updated.' });

@@ -142,7 +142,7 @@ export async function updateResume(req, res) {
   const user = await User.findByIdAndUpdate(
     req.user._id,
     { $set: { resume: { ...req.body, updatedAt: new Date() } } },
-    { new: true, runValidators: true },
+    { returnDocument: 'after', runValidators: true },
   ).select('name email phone headline education address skills links resume careerTracks');
   res.json({ success: true, data: { user }, message: 'Resume saved.' });
 }

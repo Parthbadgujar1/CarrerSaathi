@@ -15,6 +15,8 @@ router.get('/', optionalAuth, validate({ query: v.orgQuery }), c.list);
 router.get('/search', optionalAuth, validate({ query: v.orgQuery }), c.search);
 
 // Organization detail
+router.get('/verification-requests', authorize(ROLES.ADMIN), validate({ query: v.verificationQuery }), c.listVerificationRequests);
+router.post('/verification-requests/:id/review', authorize(ROLES.ADMIN), validate({ params: v.idParam, body: v.verificationReviewSchema }), c.reviewVerification);
 router.get('/:id', optionalAuth, validate({ params: v.idParam }), c.getOne);
 
 // ---- Organization management (owner / admin / organization role) ----
@@ -30,8 +32,6 @@ router.delete('/:id/members/:userId', staffOrOrg, validate({ params: v.idParam }
 
 // Verification
 router.post('/:id/verification', staffOrOrg, validate({ params: v.idParam, body: v.verificationBodySchema }), c.submitVerification);
-router.get('/verification-requests', authorize(ROLES.ADMIN), validate({ query: v.orgQuery }), c.listVerificationRequests);
-router.post('/verification-requests/:id/review', authorize(ROLES.ADMIN), validate({ params: v.idParam, body: v.verificationReviewSchema }), c.reviewVerification);
 
 // Stats
 router.get('/:id/stats', optionalAuth, validate({ params: v.idParam }), c.getStats);

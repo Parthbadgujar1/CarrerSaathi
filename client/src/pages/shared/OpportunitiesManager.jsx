@@ -19,7 +19,7 @@ function OpportunityForm({ initial, onClose }) {
     title: initial?.title || '',
     organization: initial?.organization || '',
     type: initial?.type || 'internship',
-    source: initial?.source || 'internsaathi',
+    source: initial?.source || 'other',
     url: initial?.url || '',
     description: initial?.description || '',
     location: initial?.location || '',

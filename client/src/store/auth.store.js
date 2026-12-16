@@ -5,7 +5,7 @@ import { disconnectSocket } from '../lib/socket';
 import { authService } from '../services/auth.service';
 import { queryClient } from '../app/queryClient';
 
-export const HOME_BY_ROLE = { student: '/app', mentor: '/mentor', admin: '/admin' };
+export const HOME_BY_ROLE = { student: '/app', mentor: '/mentor', admin: '/admin', organization: '/organizations' };
 
 export const useAuth = create((set, get) => ({
   user: null,

@@ -10,6 +10,7 @@ export function ProjectDetail() {
   const { user } = useAuth();
 
   const { data, isLoading, error, refetch } = useQuery({
+    select: (res) => res?.data, // API envelope is { success, data }: pages work with the inner payload
     queryKey: ['projects', id],
     queryFn: () => projectApi.get(id),
     enabled: Boolean(id),

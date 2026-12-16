@@ -1,7 +1,11 @@
 import { z } from 'zod';
-import { objectId, text, pagination } from '../../utils/schemas.js';
+import { objectId, text, pagination, optionalUrl } from '../../utils/schemas.js';
 
 export const idParam = z.object({ id: objectId });
+
+export const listQuery = z.object({ ...pagination });
+export const resourceQuery = z.object({ ...pagination, q: text(100).optional(), type: z.string().max(20).optional(), skill: text(80).optional() });
+export const activityQuery = z.object({ ...pagination, learningPath: objectId.optional() });
 
 export const generateSchema = z.object({
   targetRole: text(120, 2),
@@ -10,7 +14,7 @@ export const generateSchema = z.object({
 
 export const resourceBodySchema = z.object({
   title: text(160, 2),
-  url: text(500).optional().default(''),
+  url: optionalUrl.default(''),
   type: z.enum(['course', 'doc', 'video', 'practice', 'book', 'tool']).default('course'),
   skills: z.array(text(80)).max(30).default([]),
   difficulty: z.enum(['beginner', 'intermediate', 'advanced']).default('beginner'),

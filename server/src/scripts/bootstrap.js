@@ -7,8 +7,9 @@
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { ROADMAPS } from '../data/roadmaps.js';
-import { Roadmap, User, Community, Conversation } from '../models/index.js';
-import { ROLES, USER_STATUS, LEGAL_VERSIONS } from '../config/constants.js';
+import { CAREER_ROLES } from '../data/careerRoles.js';
+import { Roadmap, User, Community, Conversation, Opportunity, Setting, CareerRole } from '../models/index.js';
+import { ROLES, USER_STATUS, LEGAL_VERSIONS, OPPORTUNITY_SOURCES } from '../config/constants.js';
 import { randomToken } from '../utils/helpers.js';
 
 export const STARTER_COMMUNITIES = [
@@ -22,7 +23,18 @@ export const STARTER_COMMUNITIES = [
   { name: 'Wellness Corner', track: '', description: 'A kind space to talk about balance, stress and staying healthy. Be supportive.', tags: ['wellbeing'] },
 ];
 
+/** One-time clean-ups for data created by earlier versions (safe to run on every start). */
+async function migrateLegacyData() {
+  // Any opportunity whose source is no longer an allowed value is moved to "other" so it stays editable.
+  const moved = await Opportunity.updateMany({ source: { $nin: OPPORTUNITY_SOURCES } }, { $set: { source: 'other' } });
+  if (moved.modifiedCount) logger.info(`Migrated ${moved.modifiedCount} opportunity source(s) to "other"`);
+  await Setting.deleteOne({ key: 'ecosystemLinks' });
+}
+
 export async function ensureLibrary() {
+  await migrateLegacyData();
+  // Career-role catalogue for the recommendation engine: insert missing roles only, so admin edits are never overwritten.
+  await CareerRole.bulkWrite(CAREER_ROLES.map((r) => ({ updateOne: { filter: { slug: r.slug }, update: { $setOnInsert: r }, upsert: true } })), { ordered: false });
   const existing = new Set((await Roadmap.find({ slug: { $in: ROADMAPS.map((r) => r.slug) } }).select('slug').lean()).map((r) => r.slug));
   const missing = ROADMAPS.filter((r) => !existing.has(r.slug));
   if (missing.length) {

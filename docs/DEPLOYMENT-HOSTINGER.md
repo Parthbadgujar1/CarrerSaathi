@@ -41,7 +41,7 @@ SMTP_SECURE=true
 SMTP_USER=no-reply@yourdomain.com
 SMTP_PASS=<mailbox password>
 MAIL_FROM=CareerSaathi <no-reply@yourdomain.com>
-BUSINESS_NAME=SkillNexGen
+BUSINESS_NAME=YourBusinessName
 BUSINESS_ADDRESS=<registered address>
 SUPPORT_EMAIL=support@yourdomain.com
 SEED_ADMIN_EMAIL=<your admin email>
@@ -172,7 +172,7 @@ If WebSockets are not available on your plan, chat and notifications still work 
 
 - [ ] `/api/health/ready` shows the database `ok` and the email transport `smtp`
 - [ ] Sign in as the seeded admin, then **change the password** (Profile → Account & privacy)
-- [ ] Admin → System → Settings: set the ecosystem URLs and AI limits; System → AI: press **Test** for each configured provider
+- [ ] Admin → System → Settings: set the AI limits; System → AI: press **Test** for each configured provider
 - [ ] Send yourself a password-reset email to confirm SMTP delivery
 - [ ] Review the Privacy Policy, Terms and Cookie Policy text and the business details in the footer
 - [ ] Set up Atlas backups or the `mongodump` cron, and an uptime monitor

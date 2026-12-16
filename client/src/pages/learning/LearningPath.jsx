@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../store/auth.store';
 import { learningApi, careerApi } from '../../services/api';
 import { PageTitle } from '../../components/common/PageTitle';
@@ -9,10 +10,11 @@ export function LearningPath() {
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
-  const [form, setForm] = useState({ targetRole: '', weeks: 4 });
+  const [params] = useSearchParams();
+  const [form, setForm] = useState({ targetRole: params.get('role') || '', weeks: 4 });
 
   async function generate(e) {
-    e.preventDefault();
+    e?.preventDefault();
     setLoading(true);
     try {
       const res = await learningApi.generate({ targetRole: form.targetRole, weeks: Number(form.weeks) });
@@ -23,6 +25,11 @@ export function LearningPath() {
       setLoading(false);
     }
   }
+
+  const auto = useRef(false);
+  useEffect(() => {
+    if (!auto.current && params.get('role')) { auto.current = true; generate(); } // arriving from Career match: build the plan straight away
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>
@@ -52,19 +59,25 @@ export function LearningPath() {
                 {result.skillGaps?.map((s, i) => <Badge key={i}>{s}</Badge>)}
               </div>
             </div>
+            {result.rationale && <p className="small muted" style={{ marginTop: 10 }}>{result.rationale}{result.roadmap && <> <a href={`/roadmaps/${result.roadmap.slug}`}>Open the full roadmap →</a></>}</p>}
             <div style={{ marginTop: 14 }}>
-              {result.weeks?.map((w, wi) => (
-                <div key={wi} style={{ marginBottom: 12, padding: 10, background: 'var(--surface-2)', borderRadius: 8 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+              {result.weeks?.map((w) => (
+                <div key={w.week} style={{ marginBottom: 12, padding: 12, background: 'var(--surface-2)', borderRadius: 8 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6, gap: 8, flexWrap: 'wrap' }}>
                     <strong>Week {w.week}</strong>
                     <span className="badge">{w.focus}</span>
                   </div>
-                  <p className="small muted" style={{ marginBottom: 6 }}>{w.project || ''}</p>
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    {w.resources?.slice(0, 3).map((r, ri) => (
-                      <a key={ri} href={r.url} target="_blank" rel="noopener noreferrer" className="small" style={{ color: 'var(--primary)', textDecoration: 'underline', marginRight: 10 }}>{r.title}</a>
-                    ))}
-                  </div>
+                  {(w.activities || []).map((a) => (
+                    <div key={a.title} style={{ margin: '8px 0' }}>
+                      <div className="small bold">{a.isProject ? '🛠 ' : ''}{a.title} <span className="xs subtle">· ~{a.hours} h</span></div>
+                      {a.description && <p className="xs muted mb-0">{a.description}</p>}
+                      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 2 }}>
+                        {a.resources.map((r) => <a key={r.url} href={r.url} target="_blank" rel="noopener noreferrer" className="xs" style={{ color: 'var(--primary)', textDecoration: 'underline' }}>{r.title}</a>)}
+                      </div>
+                    </div>
+                  ))}
+                  {!(w.activities || []).length && <p className="small muted" style={{ marginBottom: 6 }}>{w.project}</p>}
+                  {w.quiz && <p className="xs subtle mb-0" style={{ marginTop: 6 }}>✔ {w.quiz}</p>}
                 </div>
               ))}
             </div>

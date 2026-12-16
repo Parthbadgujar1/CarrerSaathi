@@ -38,7 +38,7 @@ export function GuestOnly({ children }) {
 /** "/messages" from notifications resolves to the right inbox for each role. */
 export function MessagesRedirect() {
   const user = useAuth((s) => s.user);
-  const to = user?.role === 'mentor' ? '/mentor/messages' : user?.role === 'admin' ? '/admin' : '/app/connect';
+  const to = { mentor: '/mentor/messages', admin: '/admin', organization: '/organizations' }[user?.role] || '/app/connect';
   return <Navigate to={to} replace />;
 }
 
@@ -46,7 +46,14 @@ export function MessagesRedirect() {
 export function safeNext(next, role) {
   if (next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\')) {
     const area = next.split('/')[1];
-    const allowed = { student: ['app', 'meet', 'roadmaps'], mentor: ['mentor', 'meet', 'roadmaps'], admin: ['admin', 'meet', 'roadmaps'] }[role] || [];
+    const shared = ['meet', 'roadmaps', 'organizations', 'challenges', 'projects', 'submissions', 'reviews', 'portfolios', 'industry-pulse', 'tags', 'ai-agents'];
+    const tools = ['admission', 'academic', 'performance', 'resume', 'career', 'learning', 'interview'];
+    const allowed = {
+      student: ['app', ...shared, ...tools],
+      mentor: ['mentor', ...shared, 'performance', 'academic', 'admission'],
+      admin: ['admin', ...shared, ...tools],
+      organization: shared,
+    }[role] || [];
     if (allowed.includes(area)) return next;
   }
   return HOME_BY_ROLE[role] || '/';

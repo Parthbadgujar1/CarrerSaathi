@@ -54,7 +54,7 @@ export async function getOrCreateDirect(userA, userBId) {
   return Conversation.findOneAndUpdate(
     { key },
     { $setOnInsert: { type: 'direct', key, participants: [userA._id, userB._id] } },
-    { upsert: true, new: true },
+    { upsert: true, returnDocument: 'after' },
   ).lean();
 }
 

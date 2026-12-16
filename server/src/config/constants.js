@@ -10,10 +10,6 @@ export const USER_STATUS = Object.freeze({
 
 export const OPPORTUNITY_TYPES = ['job', 'internship', 'hackathon', 'competition', 'scholarship', 'workshop', 'event'];
 export const OPPORTUNITY_SOURCES = [
-  'skillnexgen',
-  'internsaathi',
-  'naukrisaathi',
-  'kaushalsaathi',
   'unstop',
   'indeed',
   'linkedin',

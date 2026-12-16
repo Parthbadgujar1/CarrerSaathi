@@ -32,6 +32,7 @@ router.post('/mentors/:id/approve', validate({ params: idParam }), c.approveMent
 router.post('/mentors/:id/reject', validate({ params: idParam }), c.rejectMentor);
 router.post('/users/:id/resend-invite', validate({ params: idParam }), c.resendInvite);
 router.post('/admins', validate({ body: v.createAdminSchema }), c.createAdmin);
+router.post('/organization-users', validate({ body: v.createAdminSchema }), c.createOrganizationUser);
 
 router.get('/settings', c.getSettingsCtrl);
 router.patch('/settings', validate({ body: v.settingsSchema }), c.updateSettingsCtrl);

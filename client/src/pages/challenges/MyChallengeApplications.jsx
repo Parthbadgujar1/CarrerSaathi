@@ -8,6 +8,7 @@ export function MyChallengeApplications() {
   const { user } = useAuth();
 
   const { data, isLoading, error, refetch } = useQuery({
+    select: (res) => res?.data, // API envelope is { success, data }: pages work with the inner payload
     queryKey: ['challenges', 'my-applications'],
     queryFn: () => challengeApi.myApplications(),
     enabled: Boolean(user),

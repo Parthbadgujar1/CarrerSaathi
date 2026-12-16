@@ -103,7 +103,7 @@ export const COUNSELLOR_RULES = [
   {
     match: ['internship', 'intern'],
     answer:
-      'Start applying from your 2nd/3rd year. Use the Opportunities page (curated by admins and mentors, plus InternSaathi, Unstop and Indeed searches). Track every application in "My tracker", customise your resume per role, and follow up politely after a week.',
+      'Start applying from your 2nd/3rd year. Use the Opportunities page (curated by admins and mentors, plus Unstop, Indeed and LinkedIn searches). Track every application in "My tracker", customise your resume per role, and follow up politely after a week.',
   },
   {
     match: ['dsa', 'leetcode', 'coding interview', 'placement'],

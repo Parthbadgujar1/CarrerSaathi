@@ -9,13 +9,6 @@ export const DEFAULT_SETTINGS = Object.freeze({
   aiDailyLimitStudent: 15,
   aiDailyLimitStaff: 100,
   announcementBanner: '',
-  // The four Skill NexGen family portals (verified from the sites' own navigation/footers).
-  ecosystemLinks: {
-    skillnexgen: 'https://www.skillnexgen.com/',
-    kaushalsaathi: 'https://www.kaushalsaathi.com/',
-    internsaathi: 'https://www.internsaathi.com/',
-    naukrisaathi: 'https://www.naukrisaathi.com/',
-  },
 });
 
 let cache = null;

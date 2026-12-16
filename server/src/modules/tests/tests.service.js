@@ -102,7 +102,7 @@ export async function finalizeAttempt(attemptId, { answers, auto = false } = {})
         timeTakenSec: Math.max(1, Math.round((submittedAt - attempt.startedAt) / 1000)),
       },
     },
-    { new: true },
+    { returnDocument: 'after' },
   );
   return res || Attempt.findById(attemptId);
 }

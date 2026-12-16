@@ -64,7 +64,7 @@ export async function generateQuestions(p, { user, kind = 'test-gen', cacheSet }
   let cacheKey;
   if (cacheSet !== undefined) {
     cacheKey = `quiz:v1:${sha256(JSON.stringify({ t: p.topic.toLowerCase(), s: p.subtopics, count, difficulty, set: cacheSet }))}`;
-    const hit = await AiCache.findOneAndUpdate({ key: cacheKey, expiresAt: { $gt: new Date() } }, { $inc: { hits: 1 } }, { new: true }).lean();
+    const hit = await AiCache.findOneAndUpdate({ key: cacheKey, expiresAt: { $gt: new Date() } }, { $inc: { hits: 1 } }, { returnDocument: 'after' }).lean();
     if (hit) {
       AiLog.create({ user: user?._id, kind, source: 'cache', provider: hit.provider, success: true }).catch(() => {});
       return { questions: hit.payload, provider: hit.provider, source: 'cache' };

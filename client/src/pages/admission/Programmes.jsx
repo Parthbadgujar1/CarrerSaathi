@@ -9,6 +9,7 @@ export function Programmes() {
   const [searchParams] = useSearchParams();
   const institution = searchParams.get('institution') || '';
   const { data, isLoading, error, refetch } = useQuery({
+    select: (res) => res?.data, // API envelope is { success, data }: pages work with the inner payload
     queryKey: ['admission', 'programmes', institution],
     queryFn: () => admissionApi.programmes({ institution: institution || undefined }),
   });

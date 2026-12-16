@@ -92,7 +92,7 @@ export async function processOutbox(batchSize = 10) {
       const mail = await EmailOutbox.findOneAndUpdate(
         { status: 'queued', nextAttemptAt: { $lte: new Date() } },
         { status: 'sending', $inc: { attempts: 1 } },
-        { new: true, sort: { nextAttemptAt: 1 } },
+        { returnDocument: 'after', sort: { nextAttemptAt: 1 } },
       );
       if (!mail) break;
       try {

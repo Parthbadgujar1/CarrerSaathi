@@ -21,7 +21,7 @@ function toDotted(obj, prefix = '', out = {}) {
 export async function updateProfile(req, res) {
   const body = { ...req.body };
   if (req.user.role !== ROLES.MENTOR) delete body.mentorProfile;
-  const user = await User.findByIdAndUpdate(req.user._id, { $set: toDotted(body) }, { new: true, runValidators: true });
+  const user = await User.findByIdAndUpdate(req.user._id, { $set: toDotted(body) }, { returnDocument: 'after', runValidators: true });
   if (user.role === ROLES.STUDENT) refreshReadiness(user._id);
   res.json({ success: true, data: { user }, message: 'Profile saved.' });
 }
@@ -31,7 +31,7 @@ export async function updatePreferences(req, res) {
   if (req.body.marketingEmails !== undefined) set['consents.marketingEmails'] = req.body.marketingEmails;
   if (req.body.wellnessShareWithMentor !== undefined) set['consents.wellnessShareWithMentor'] = req.body.wellnessShareWithMentor;
   if (req.body.emailNotifications !== undefined) set['preferences.emailNotifications'] = req.body.emailNotifications;
-  const user = await User.findByIdAndUpdate(req.user._id, { $set: set }, { new: true });
+  const user = await User.findByIdAndUpdate(req.user._id, { $set: set }, { returnDocument: 'after' });
   res.json({ success: true, data: { user }, message: 'Preferences updated.' });
 }
 
